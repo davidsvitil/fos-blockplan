@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>FOS Blockplan</title>
+<meta name="description" content="Wann ist Schule, Praktikum oder frei? Der Blockplan für die 11. Klassen. Inoffizielles Projekt von Schülern.">
+<meta name="theme-color" content="#f7f7f5">
+<meta name="referrer" content="no-referrer">
+<meta name="format-detection" content="telephone=no">
+<!-- iPhone: ikona na ploše. Manifest se na iPhonu schválně nepřipojuje, viz app.js. -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Blockplan">
+<link rel="apple-touch-icon" href="ikony/ikona-180.png">
+<link rel="icon" href="ikony/ikona-192.png" type="image/png">
+<link rel="preload" href="pismo/figtree-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<main id="app">
+
+<section data-s="laden"><div class="mid"><div class="rib ld"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><h2>Plan wird geladen</h2><p>Dauert nur einen Moment.</p><noscript><p>Bitte schalte JavaScript ein, sonst kann der Plan nicht angezeigt werden.</p></noscript></div></section>
+
+<section data-s="offline" hidden><div class="mid"><div class="rib"><i class="S"></i><i class="S"></i><i></i><i class="P"></i><i class="P"></i></div><h2 id="offTitel">Kein Internet</h2><p id="offText"></p></div>
+<div class="foot"><button class="btn" id="nochmal">Noch mal versuchen</button></div></section>
+
+<section data-s="name" hidden><div class="hd"><div class="st"></div><button class="back nurEdit" data-back>‹ Zurück</button><h2>Dein Blockplan fürs ganze Jahr</h2></div>
+<div class="ob"><div class="rib"><i class="S"></i><i class="S"></i><i class="S"></i><i class="S"></i><i class="S"></i><i class="P"></i><i class="P"></i><i class="P"></i><i class="P"></i><i class="P"></i><i class="F"></i><i class="F"></i><i class="F"></i><i class="F"></i><i class="F"></i></div>
+<label for="name">Wie heißt du?</label><input id="name" type="text" maxlength="20" autocomplete="given-name" placeholder="Vorname" enterkeyhint="next"><p class="note">Nur für die Begrüßung. Dein Name bleibt auf diesem Gerät.</p></div>
+<div class="foot"><button class="btn" id="nameOk">Weiter</button></div></section>
+
+<section data-s="klasse" hidden><div class="hd"><div class="st"></div><button class="back" data-back>‹ Zurück</button><h2 id="klasseFrage"></h2></div>
+<div class="body"><div class="list" id="klassen"></div><p class="note">Inoffizielles Projekt von Schülern. Im Zweifel gilt immer der Plan der Schule.</p></div></section>
+
+<section data-s="handy" hidden><div class="hd"><div class="st"></div><button class="back" data-back>‹ Zurück</button><h2>Hol dir den Blockplan aufs Handy</h2><p>Dann öffnest du ihn wie eine normale App.</p></div>
+<div class="ob"><div class="ico" aria-hidden="true"><span><i class="S"></i><i class="P"></i><i class="F"></i></span>Blockplan</div>
+<div class="seg"><button id="ios" aria-pressed="true">iPhone</button><button id="android" aria-pressed="false">Android</button></div>
+<ol class="how" id="iosHilfe">
+<li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M8 6.500 12 3l4 3.500M7 10H5v11h14V10h-2"/></svg><span><b>Tippe in Safari auf Teilen</b><small>Nicht zu sehen? Erst auf die drei Punkte tippen.</small></span></li>
+<li><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/></svg><b>Wähle „Zum Home-Bildschirm“</b></li>
+<li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.500 4.500 4.500L19 7"/></svg><span><b>Tippe auf „Hinzufügen“</b><small>Öffne den Blockplan danach über das neue Symbol.</small></span></li></ol>
+<div id="androidKnopf" hidden><p class="note gross">Tippe auf Installieren und öffne den Blockplan danach über das neue Symbol.</p><button class="btn" id="installieren">Installieren</button></div>
+<ol class="how" id="androidHilfe" hidden>
+<li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v.01M12 12v.01M12 19v.01"/></svg><span><b>Tippe im Browser auf das Menü</b><small>Meistens sind das die drei Punkte.</small></span></li>
+<li><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/></svg><span><b>Wähle „Zum Startbildschirm“</b><small>Manchmal heißt es auch „App installieren“.</small></span></li>
+<li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.500 4.500 4.500L19 7"/></svg><span><b>Bestätige das Hinzufügen</b><small>Öffne den Blockplan danach über das neue Symbol.</small></span></li></ol></div>
+<div class="foot"><button class="btn b2" id="ohneSymbol">Ohne Symbol weitermachen</button></div></section>
+
+<section data-s="heute" hidden><div class="body voll"><div class="hero" id="hero"><div class="r"><div><p id="gruss"></p><p id="heuteDatum"></p></div><button data-go="klasse" id="heroKlasse"></button></div><h2 id="heroTitel"></h2><p id="heroText"></p></div>
+<div class="innen"><div id="wochenTeil"><h3 id="wochenTitel"></h3><div id="wochen"></div></div><div id="danachTeil"><h3>Danach</h3><div class="list nx" id="danach"></div></div><button class="btn abst" data-go="abo">In meinen Kalender</button><p class="note stand"></p></div></div><nav class="tabs" aria-label="Menü"></nav></section>
+
+<section data-s="kalender" hidden><div class="hd eng"><h2 id="jahrTitel"></h2><div class="seg"><button id="monate" aria-pressed="true">Monate</button><button id="jahr" aria-pressed="false">Ganzes Jahr</button></div></div>
+<div class="key"><span><i class="S"></i>Schule</span><span><i class="P"></i>Praktikum</span><span><i class="F"></i>Ferien, Feiertage</span></div>
+<div class="body" id="kalBody"><div id="kal"></div><p class="note stand"></p></div><nav class="tabs" aria-label="Menü"></nav></section>
+
+<section data-s="abo" hidden><div class="hd"><button class="back" data-back>‹ Zurück</button><h2>Welchen Kalender benutzt du?</h2><p>Der Plan erscheint dort als eigener Kalender. Du kannst ihn jederzeit wieder löschen.</p></div>
+<div class="body"><div class="list"><a class="go" id="aboApple"><span><b>Apple Kalender</b><small>iPhone, iPad und Mac</small></span></a><a class="go" id="aboGoogle" target="_blank" rel="noopener noreferrer"><span><b>Google Kalender</b><small>Geht am einfachsten am Computer</small></span></a><a class="go" id="aboOutlook" target="_blank" rel="noopener noreferrer"><span><b>Outlook</b><small>App und Computer</small></span></a></div>
+<h3>Das wird eingetragen</h3><div class="list nx"><div><i class="farbe S"></i><b>Schulwochen</b></div><div><i class="farbe P"></i><b>Praktikumswochen</b></div><div><i class="farbe F"></i><b>Ferien und Feiertage</b></div></div>
+<p class="note">Alles ganztägig und ohne Erinnerung. Änderungen kommen automatisch, können aber etwas dauern.</p></div>
+<div class="foot"><button class="btn b2" id="aboLink">Link kopieren</button></div></section>
+
+<section data-s="fertig" hidden><div class="mid"><div class="rib"><i class="S"></i><i class="S"></i><i class="S"></i><i class="S"></i><i class="S"></i><i class="S"></i><i class="P"></i><i class="P"></i><i class="P"></i><i class="P"></i><i class="P"></i><i class="P"></i><i class="P"></i><i class="P"></i><i class="P"></i></div><h2>Fast fertig</h2><p>Bestätige das Abo noch in deiner Kalender-App. Danach siehst du dort das ganze Schuljahr.</p></div><div class="foot"><button class="btn" data-go="heute">Zum Blockplan</button><button class="btn b2" data-back>Hat nicht geklappt</button></div></section>
+
+<section data-s="mehr" hidden><div class="hd"><h2>Mehr</h2></div><div class="body"><div class="list"><button class="go" data-go="name"><span><b>Name ändern</b><small id="mehrName"></small></span></button><button class="go" data-go="klasse"><span><b>Klasse ändern</b><small id="mehrKlasse"></small></span></button><button class="go" data-go="handy" id="mehrHandy"><b>Zum Home-Bildschirm</b></button><button class="go" data-go="abo"><b>In meinen Kalender</b></button><button class="go" id="klassenLink"><b>Link für die Klasse kopieren</b></button><button class="go" data-go="fehler"><b>Fehler melden</b></button><button class="go" id="loeschen"><span><b>Meine Daten löschen</b><small>Name und Klasse auf diesem Gerät</small></span></button></div>
+<h3>Über den Plan</h3><div class="list"><div><b>Stand vom Blockplan</b><small id="planStand"></small></div><div><b>Gültig bis</b><small id="planBis"></small></div></div><p class="note">Inoffizielles Projekt von Schülern. Im Zweifel gilt immer der Plan der Schule. Es werden keine Daten von dir gespeichert, nur dein Name und deine Klasse auf diesem Gerät.</p></div><nav class="tabs" aria-label="Menü"></nav></section>
+
+<section data-s="fehler" hidden><div class="hd"><button class="back" data-back>‹ Zurück</button><h2>Was stimmt nicht?</h2></div><div class="body"><div class="chips" id="fehlerWas"><button aria-pressed="true">Schule statt Praktikum</button><button aria-pressed="false">Praktikum statt Schule</button><button aria-pressed="false">Tag ist frei</button><button aria-pressed="false">Etwas anderes</button></div><h3>In welcher Woche?</h3><div class="chips" id="fehlerWann"><button aria-pressed="true">Diese Woche</button><button aria-pressed="false">Nächste Woche</button><button aria-pressed="false">Später</button></div><p class="note" id="fehlerNote"></p></div><div class="foot"><button class="btn" id="fehlerMail">E-Mail öffnen</button></div></section>
+
+<div id="toast" role="status"></div>
+</main>
+
+<dialog id="tag" aria-labelledby="tagTitel"><div class="sheet"><span class="tag" id="tagArt"></span><h2 id="tagTitel"></h2><p id="tagText"></p><button class="btn abst" id="tagZu">Schließen</button><button class="btn b2" id="tagFehler">Stimmt nicht? Fehler melden</button></div></dialog>
+</body>
+</html>
