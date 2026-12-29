@@ -152,6 +152,12 @@ dialog::backdrop{background:none}
 .btn:disabled{background:var(--line);color:var(--m)}
 #adminStatus{margin-bottom:10px}
 
+/* Datenschutz */
+.formular .haken{display:flex;gap:12px;align-items:flex-start;margin:16px 0 0;padding:8px 0;font-size:14px;font-weight:400;cursor:pointer}
+.haken input{flex:none;width:24px;height:24px;margin:0;accent-color:var(--t)}
+.text p{margin-top:8px}.text p b{font-weight:700}.text ul{margin:8px 0 0;padding-left:20px}.text li{margin-top:4px}
+.text a{font-weight:600;text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere}
+
 /* Noten */
 .schnitt{display:flex;align-items:center;gap:16px;padding:10px 0 4px}
 .schnitt>b{flex:none;font-size:64px;font-weight:800;line-height:1;letter-spacing:-.035em;font-variant-numeric:tabular-nums}

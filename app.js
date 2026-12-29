@@ -79,7 +79,7 @@ function waehleKlasse(k) {
 
 /* ---------- Obrazovky a tlačítko Zpět ---------- */
 const ONBOARDING = ['konto', 'klasse', 'handy'];
-const ROUTEN = ['heute', 'kalender', 'tests', 'test', 'noten', 'fach', 'note', 'neuesfach', 'name', 'passwort', 'kontoweg', 'admin', 'mehr', 'abo', 'fertig', 'fehler', ...ONBOARDING];
+const ROUTEN = ['heute', 'kalender', 'tests', 'test', 'noten', 'fach', 'note', 'neuesfach', 'name', 'passwort', 'kontoweg', 'admin', 'datenschutz', 'mehr', 'abo', 'fertig', 'fehler', ...ONBOARDING];
 let jetzt = '', tiefe = 0, bearbeiten = false, linkKlasse = '', fehlerTag = '';
 let kalTag = '', testId = '', testTag = '';
 let fachName = '', noteId = '', noteHj = 1;
@@ -99,7 +99,7 @@ function gehe(s, { ersetzen = false, edit = false } = {}) {
 
 function zurueck() {
   if (tiefe > 0) history.back();
-  else gehe(bearbeiten ? 'mehr' : jetzt === 'handy' ? 'klasse' : 'heute', { ersetzen: true });
+  else gehe(bearbeiten ? 'mehr' : jetzt === 'handy' ? 'klasse' : startseite(), { ersetzen: true });
 }
 
 // Bez přihlášení jde jen na přihlášení, bez třídy jen na výběr třídy.
@@ -144,7 +144,7 @@ addEventListener('popstate', e => {
   let { s, edit } = e.state;
   tiefe = e.state.tiefe;
   const start = startseite();
-  if (start !== 'heute' && s !== start) return gehe(start, { ersetzen: true });
+  if (start !== 'heute' && s !== start && s !== 'datenschutz') return gehe(start, { ersetzen: true });
   if (start === 'heute' && (s === 'konto' || !imOnboarding && ONBOARDING.includes(s) && !edit)) return gehe('heute', { ersetzen: true });
   zeige({ s, edit });
 });
@@ -585,11 +585,12 @@ function zeigeKontoArt() {
   $('kontoNameTipp').hidden = $('kontoDaten').hidden = !kontoNeu;
   $('kontoPwTipp').textContent = kontoNeu ? 'Mindestens 8 Zeichen. Nimm keins, das du woanders benutzt.' : `Passwort vergessen? Schreib an ${FEHLER_MAIL}, dann bekommst du ein neues.`;
   $('kontoOk').textContent = kontoNeu ? 'Konto erstellen' : 'Anmelden';
-  meldung('kontoName', ''); meldung('kontoPw', '');
+  meldung('kontoName', ''); meldung('kontoPw', ''); meldung('kontoHaken', '');
 }
+$('kontoHaken').onchange = () => meldung('kontoHaken', '');
 $('artNeu').onclick = () => { kontoNeu = true; zeigeKontoArt(); };
 $('artAlt').onclick = () => { kontoNeu = false; zeigeKontoArt(); };
-alle('.pwZeigen').forEach(b => { b.onclick = () => {
+alle('.pwZeigen:not([data-go])').forEach(b => { b.onclick = () => {
   const zeigen = b.getAttribute('aria-pressed') !== 'true';
   b.setAttribute('aria-pressed', zeigen);
   alle('.pw', b.closest('section')).forEach(e => { e.type = zeigen ? 'text' : 'password'; });
@@ -607,7 +608,9 @@ $('kontoForm').onsubmit = e => { e.preventDefault(); mitKnopf('kontoOk', async (
   const name = $('kontoName').value.trim(), pw = $('kontoPw').value;
   const f1 = nameOk(name) ? '' : '3 bis 20 Zeichen, nur Buchstaben, Zahlen, Punkt und Striche.', f2 = kontoNeu ? lang8(pw) : pw ? '' : 'Schreib noch dein Passwort dazu.';
   meldung('kontoName', f1); meldung('kontoPw', f2);
-  if (f1 || f2) return $(f1 ? 'kontoName' : 'kontoPw').focus();
+  const f3 = kontoNeu && !$('kontoHaken').checked ? 'Ohne dein Okay geht es nicht.' : '';
+  meldung('kontoHaken', f3);
+  if (f1 || f2 || f3) return $(f1 ? 'kontoName' : f2 ? 'kontoPw' : 'kontoHaken').focus();
   let r;
   try { r = await api('POST', kontoNeu ? 'registrieren' : 'anmelden', { body: { name, passwort: await ableiten(name, pw) } }); }
   catch (x) { return meldung(x.message === 'vergeben' ? 'kontoName' : 'kontoPw', fehlerText(x)); }
@@ -617,6 +620,7 @@ $('kontoForm').onsubmit = e => { e.preventDefault(); mitKnopf('kontoOk', async (
   konto = { name: r.name, token: r.token, admin: r.admin, neuesPasswort: r.neuesPasswort, version: derselbe ? konto.version : 0, basis: derselbe ? konto.basis : null };
   altesPasswort = r.neuesPasswort ? pw : '';
   $('kontoPw').value = $('kontoName').value = '';
+  $('kontoHaken').checked = false;
   navigator.storage?.persist?.().catch(() => {});
   await weiter(kontoNeu);
 }); };
@@ -738,6 +742,8 @@ function zeigeMehr() {
   $('planBis').textContent = mitJahr(daten.letzterSchultag);
 }
 $('klassenLink').onclick = () => kopiere(new URL('#klasse=' + encodeURIComponent(mem.klasse), location.href.split(/[?#]/)[0]).href);
+alle('.dsMail').forEach(a => { a.href = 'mailto:' + FEHLER_MAIL; a.textContent = FEHLER_MAIL; });
+
 /* ---------- Nahlásit chybu ---------- */
 const gewaehlt = id => $(id).querySelector('[aria-pressed=true]')?.textContent;
 const waehle = (id, i) => alle('button', $(id)).forEach((b, n) => b.setAttribute('aria-pressed', n === i));
@@ -818,7 +824,7 @@ function starte() {
   const alt = history.state, route = h.slice(1);
   tiefe = alt?.tiefe || 0;
   const start = startseite();
-  if (start !== 'heute') { imOnboarding = true; tiefe = 0; gehe(start, { ersetzen: true }); }
+  if (start !== 'heute') { imOnboarding = true; tiefe = 0; gehe(route === 'datenschutz' ? route : start, { ersetzen: true }); }
   else gehe(h.startsWith('/') && ROUTEN.includes(route) && !ONBOARDING.includes(route) ? route : 'heute', { ersetzen: true });
   synchronisiere();
 }
