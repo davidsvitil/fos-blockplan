@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import worker from '../server/worker.js';
 import { lies } from '../server/untis.js';
 import { otevri } from './databaze.mjs';
-import { montagVon, wochenFuer, naechsteStunden } from '../stunden.js';
+import { montagVon, wochenFuer, naechsteStunden, raumWechsel } from '../stunden.js';
 
 const teil = (type, shortName, removed) => ({ current: { type, shortName, longName: shortName + ' FOS' }, removed: removed ? { type, shortName: removed } : null });
 const st = (a, b, fach, raum, rest = {}, lehrer = teil('TEACHER', 'geheim')) => ({ duration: { start: '2027-01-11T' + a, end: '2027-01-11T' + b }, type: 'NORMAL_TEACHING_PERIOD', status: 'REGULAR', position1: [lehrer], position2: [teil('SUBJECT', fach)], position3: raum, ...rest });
@@ -70,4 +70,10 @@ assert.equal(naechsteStunden(plan, '2027-01-11', '15:59', alles), '2027-01-11');
 assert.equal(naechsteStunden(plan, '2027-01-11', '16:00', alles), '2027-01-12');
 assert.equal(naechsteStunden(plan, '2027-01-13', '08:00', alles), '2027-01-18');
 assert.equal(naechsteStunden(plan, '2027-01-18', '08:00', () => undefined), '2027-01-18');
+const h = (von, bis, raum, info = '') => ({ von, bis, raum, info });
+const wechsel = l => l.map(s => raumWechsel(l, s));
+assert.deepEqual(wechsel([h('07:45', '09:15', '203'), h('09:15', '10:00', '203'), h('10:15', '11:00', 'U6'), h('11:00', '12:30', '203')]), [false, false, true, true]);
+// Odpadlá hodina a akce bez místnosti se přeskočí, u souběžných stačí, že tam jedna byla.
+assert.deepEqual(wechsel([h('07:45', '09:15', '203'), h('09:15', '10:00', 'U6', 'entfall'), h('10:00', '10:15', ''), h('10:15', '11:00', '203')]), [false, false, false, false]);
+assert.deepEqual(wechsel([h('07:45', '09:15', '203'), h('11:00', '12:30', '209'), h('11:00', '12:30', '203'), h('13:05', '14:35', '203')]), [false, true, false, false]);
 console.log('V pořádku: rozvrh sedí.');

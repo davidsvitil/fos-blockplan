@@ -19,3 +19,12 @@ export function naechsteStunden(plan, heute, zeit, stundenAm) {
   for (let k = plus(heute, 1); k <= ende; k = plus(k, 1)) if (k === n || stundenAm(k)?.length) return k;
   return '';
 }
+
+// Musí se před hodinou s do jiné místnosti? Porovná se s tím, co skončilo naposled. Odpadlé hodiny se nepočítají.
+export function raumWechsel(liste, s) {
+  if (!s.raum || s.info === 'entfall') return false;
+  const vorher = liste.filter(x => x.raum && x.info !== 'entfall' && x.bis <= s.von);
+  const letzte = vorher.map(x => x.bis).sort().at(-1);
+  const raeume = vorher.filter(x => x.bis === letzte).flatMap(x => x.raum.split(', '));
+  return raeume.length > 0 && !s.raum.split(', ').some(r => raeume.includes(r));
+}

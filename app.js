@@ -1,7 +1,7 @@
 import { FEHLER_MAIL } from './config.js';
 import { MONATE, TAGE, NAMEN, zwei, key, datum, plus, wochentag, istWochenende, kurz, lang, abstand, bauePlan } from './plan.js';
 import { FPA, faecherFuer, waehltZweig, artenFuer, ergebnis, gesamt, note, runde, STUFEN } from './noten.js';
-import { montagVon, wochenFuer, naechsteStunden } from './stunden.js';
+import { montagVon, wochenFuer, naechsteStunden, raumWechsel } from './stunden.js';
 import { api, ableiten, nameOk, zufallsPasswort, abgleich, gleich as gleicheDaten } from './konto.js';
 
 const $ = id => document.getElementById(id);
@@ -383,8 +383,9 @@ function jetztZeit() {
   return /^\d\d:\d\d$/.test(test || '') ? test : uhrzeit(new Date());
 }
 
+const raumText = (l, s) => !s.raum ? '' : raumWechsel(l, s) ? `<small class="wechsel">Raumwechsel: ${esc(s.raum)}</small>` : `<small${s.info === 'raum' ? ' class="wechsel"' : ''}>${esc(s.raum)}</small>`;
 // Souběžné hodiny mají čas jen u první z nich.
-const stundenListe = l => l.map((s, i) => `<li${INFO[s.info] ? ` class="${s.info === 'entfall' ? 'weg' : 'neu'}"` : ''}><time>${i && l[i - 1].von === s.von && l[i - 1].bis === s.bis ? '' : `<b>${esc(s.von)}</b>${esc(s.bis)}`}</time><span><b>${esc(s.fach)}</b>${s.raum ? `<small>${esc(s.raum)}</small>` : ''}</span>${INFO[s.info] ? `<em>${INFO[s.info]}</em>` : ''}</li>`).join('');
+const stundenListe = l => l.map((s, i) => `<li${INFO[s.info] ? ` class="${s.info === 'entfall' ? 'weg' : 'neu'}"` : ''}><time>${i && l[i - 1].von === s.von && l[i - 1].bis === s.bis ? '' : `<b>${esc(s.von)}</b>${esc(s.bis)}`}</time><span><b>${esc(s.fach)}</b>${raumText(l, s)}</span>${INFO[s.info] ? `<em>${INFO[s.info]}</em>` : ''}</li>`).join('');
 const stundenText = k => stundenAm(k) ? 'Hier ist noch nichts eingetragen.' : stundenFehler[montagVon(k)] ? 'Der Stundenplan ist gerade nicht erreichbar.' : 'Stundenplan wird geladen';
 function stundenStand(k) {
   const w = woche(k);
