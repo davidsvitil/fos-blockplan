@@ -1,5 +1,7 @@
 // Server s účty. Stejný soubor běží na počítači (nastroje/server.mjs) i na Cloudflare Workers s databází D1.
 // Heslo sem nikdy nepřijde. Telefon z něj spočítá klíč (konto.js) a server ukládá jen otisk toho klíče.
+import { KLASSEN, GUELTIG, lade } from './untis.js';
+
 const JMENO = /^[\p{L}\p{N}._-]{3,20}$/u, KLIC = /^[0-9a-f]{64}$/;
 const MAX = 200_000; // nejvíc znaků dat na jeden účet
 
@@ -19,7 +21,7 @@ export default {
       'Access-Control-Allow-Origin': herkunft, 'Access-Control-Allow-Methods': 'GET, POST, PUT', 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Max-Age': '86400',
     });
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: kopf });
-    try { return new Response(JSON.stringify(await bearbeite(req, env.DB)), { headers: kopf }); }
+    try { return new Response(JSON.stringify(await bearbeite(req, env.DB, env)), { headers: kopf }); }
     catch (e) {
       if (!(e instanceof Fehler)) console.error(e);
       return new Response(JSON.stringify({ fehler: e instanceof Fehler ? e.message : 'server' }), { status: e.status || 500, headers: kopf });
@@ -27,7 +29,7 @@ export default {
   },
 };
 
-async function bearbeite(req, db) {
+async function bearbeite(req, db, env) {
   const weg = `${req.method} ${new URL(req.url).pathname.replace(/^.*\/api\//, '')}`;
   let body = {};
   if (req.method !== 'GET') {
@@ -71,6 +73,7 @@ async function bearbeite(req, db) {
   if (ich.neues_passwort) throw new Fehler(403, 'neues-passwort');
 
   if (weg === 'GET daten') return { name: ich.name, admin: !!ich.admin, version: ich.version, daten: JSON.parse(ich.daten) };
+  if (weg.startsWith('GET stundenplan/')) return stundenplan(db, weg.split('/')[1], weg.split('/')[2], env.UNTIS);
   if (weg === 'PUT daten') {
     if (!body.daten || typeof body.daten !== 'object' || Array.isArray(body.daten) || !Number.isInteger(body.version)) throw new Fehler(400, 'eingabe');
     // Uloží se jen tehdy, když mezitím nezapsalo jiné zařízení.
@@ -99,6 +102,32 @@ async function bearbeite(req, db) {
     return {};
   }
   throw new Fehler(404, 'unbekannt');
+}
+
+// Všichni z jedné třídy sdílejí jednu kopii, Untis se tak ptáme nejvýš jednou za 5 minut na třídu a týden.
+async function stundenplan(db, klasse, montag, basis) {
+  const tag = /^\d{4}-\d\d-\d\d$/.test(montag || '') ? new Date(montag + 'T00:00:00Z') : new Date(NaN);
+  if (!Object.hasOwn(KLASSEN, klasse || '') || tag.getUTCDay() !== 1 || Math.abs(tag / 1000 - jetzt()) > 400 * 86400) throw new Fehler(400, 'eingabe');
+  const hole = () => db.prepare('SELECT stand, tage FROM stundenplan WHERE klasse = ? AND montag = ?').bind(klasse, montag).first();
+  const t = jetzt();
+  // Ptát se jde jen ten, komu se povede posunout čas dalšího dotazu.
+  const dran = await db.prepare('INSERT INTO stundenplan (klasse, montag, naechster) VALUES (?, ?, ?) ON CONFLICT (klasse, montag) DO UPDATE SET naechster = excluded.naechster WHERE naechster <= ?')
+    .bind(klasse, montag, t + GUELTIG, t).run();
+  if (dran.meta.changes) {
+    try {
+      const tage = await lade(klasse, montag, basis);
+      await db.prepare('UPDATE stundenplan SET stand = ?, tage = ? WHERE klasse = ? AND montag = ?').bind(jetzt(), JSON.stringify(tage), klasse, montag).run();
+      return { alter: 0, tage };
+    } catch (e) {
+      console.error(String(e));
+      await db.prepare('UPDATE stundenplan SET naechster = ? WHERE klasse = ? AND montag = ?').bind(jetzt() + 60, klasse, montag).run();
+    }
+  }
+  let kopie = await hole();
+  // Někdo jiný zrovna stahuje úplně první kopii, chvilku na ni počkej.
+  for (let i = 0; i < 6 && !dran.meta.changes && !kopie?.tage; i++) { await new Promise(r => setTimeout(r, 500)); kopie = await hole(); }
+  if (!kopie?.tage) throw new Fehler(503, 'untis');
+  return { alter: Math.max(0, jetzt() - kopie.stand), tage: JSON.parse(kopie.tage) };
 }
 
 function pruefe({ name, passwort }) {

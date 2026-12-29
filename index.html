@@ -54,6 +54,9 @@
 <section data-s="klasse" hidden><div class="hd"><div class="st"></div><button class="back nurEdit" data-back>‹ Zurück</button><h2 id="klasseFrage"></h2></div>
 <div class="body"><div class="list" id="klassen"></div></div></section>
 
+<section data-s="zweig" hidden><div class="hd"><div class="st"></div><button class="back" data-back>‹ Zurück</button><h2>Welchen Zweig hast du?</h2></div>
+<div class="body"><div class="list" id="zweige"><button class="go" data-zweig="S"><span><b>Sozial</b><small>Pädagogik/Psychologie, Sozialwirtschaft und Recht, Chemie</small></span></button><button class="go" data-zweig="W"><span><b>Wirtschaft</b><small>BWL, VWL, Rechtslehre</small></span></button></div></div></section>
+
 <section data-s="handy" hidden><div class="hd"><div class="st"></div><button class="back" data-back>‹ Zurück</button><h2>Hol dir den Blockplan aufs Handy</h2></div>
 <div class="ob"><div class="ico" aria-hidden="true"><span><i class="S"></i><i class="P"></i><i class="F"></i></span>Blockplan</div>
 <div class="seg"><button id="ios" aria-pressed="true">iPhone</button><button id="android" aria-pressed="false">Android</button></div>
@@ -69,7 +72,7 @@
 <div class="foot"><button class="btn b2" id="ohneSymbol">Ohne Symbol weitermachen</button></div></section>
 
 <section data-s="heute" hidden><div class="body voll"><div class="hero" id="hero"><div class="r"><div><p id="gruss"></p><p id="heuteDatum"></p></div><button data-go="klasse" id="heroKlasse"></button></div><h2 id="heroTitel"></h2><p class="zahl" id="heroZahl"></p><p id="heroText"></p></div>
-<div class="innen"><div id="wochenTeil"><h3 id="wochenTitel"></h3><div id="wochen"></div></div><div id="testTeil"><h3>Nächste Tests</h3><div class="list" id="heuteTests"></div></div><div id="danachTeil"><h3>Danach</h3><div class="list nx" id="danach"></div></div><button class="btn abst" data-go="abo">In meinen Kalender</button><p class="note stand"></p></div></div><nav class="tabs" aria-label="Menü"></nav></section>
+<div class="innen"><div id="wochenTeil"><h3 id="wochenTitel"></h3><div id="wochen"></div></div><div id="stundenTeil"><h3 id="stundenTitel"></h3><ul class="stunden" id="stundenListe"></ul><p class="note" id="stundenText"></p></div><div id="testTeil"><h3>Nächste Tests</h3><div class="list" id="heuteTests"></div></div><div id="danachTeil"><h3>Danach</h3><div class="list nx" id="danach"></div></div><button class="btn abst" data-go="abo">In meinen Kalender</button><p class="note stand"></p></div></div><nav class="tabs" aria-label="Menü"></nav></section>
 
 <section data-s="kalender" hidden><div class="hd eng"><h2 id="jahrTitel"></h2><div class="seg"><button id="monate" aria-pressed="true">Monate</button><button id="jahr" aria-pressed="false">Ganzes Jahr</button></div></div>
 <div class="key"><span><i class="S"></i>Schule</span><span><i class="P"></i>Praktikum</span><span><i class="F"></i>Ferien, Feiertage</span><span id="testKey"><i class="testKey">!</i>Test</span></div>
@@ -93,7 +96,7 @@
 <section data-s="noten" hidden><div class="hd eng"><h2>Noten</h2><div class="seg" id="notenHj"><button data-hj="1">1. Halbjahr</button><button data-hj="2">2. Halbjahr</button><button data-hj="0">Ganzes Jahr</button></div></div>
 <div class="body"><div class="leer" id="notenLeer"><b id="notenLeerTitel"></b><p>Tippe auf ein Fach und trag deine Punkte ein.</p></div>
 <div class="schnitt" id="notenSchnitt"><b id="schnittZahl"></b><p><b>Punkte im Schnitt</b><span id="schnittText"></span></p></div><div id="schnittBalken"></div>
-<div id="zweig"><p class="beschr" id="zweigTitel">Welchen Zweig hast du?</p><div class="chips" id="zweigWahl" role="group" aria-labelledby="zweigTitel"><button data-zweig="S">Sozial</button><button data-zweig="W">Wirtschaft</button></div></div>
+
 <h3>Deine Fächer</h3><div class="list" id="notenListe"></div><button class="btn b2" data-go="neuesfach">Fach hinzufügen</button><p class="note">fpA zählt nicht im Gesamtschnitt.</p></div><nav class="tabs" aria-label="Menü"></nav></section>
 
 <section data-s="fach" hidden><div class="hd"><button class="back" data-back>‹ Zurück</button><h2 id="fachTitel"></h2><p id="fachJahr"></p></div>
@@ -111,7 +114,7 @@
 <div class="ob formular"><label for="fachNeu">Wie heißt das Fach?</label><input id="fachNeu" class="feld" type="text" maxlength="30" autocomplete="off" enterkeyhint="done" aria-describedby="fachNeuFehlt"><p class="meldung rot" id="fachNeuFehlt" role="alert"></p></div>
 <div class="foot"><button class="btn" id="fachSpeichern">Hinzufügen</button></div></section>
 
-<section data-s="mehr" hidden><div class="hd"><h2>Mehr</h2></div><div class="body"><div class="list"><button class="go" data-go="name"><span><b>Name ändern</b><small id="mehrName"></small></span></button><button class="go" data-go="klasse"><span><b>Klasse ändern</b><small id="mehrKlasse"></small></span></button><button class="go" data-go="handy" id="mehrHandy"><b>Zum Home-Bildschirm</b></button><button class="go" data-go="abo"><b>In meinen Kalender</b></button><button class="go" id="klassenLink"><b>Link für die Klasse kopieren</b></button><button class="go" data-go="fehler"><b>Fehler melden</b></button></div>
+<section data-s="mehr" hidden><div class="hd"><h2>Mehr</h2></div><div class="body"><div class="list"><button class="go" data-go="name"><span><b>Name ändern</b><small id="mehrName"></small></span></button><button class="go" data-go="klasse"><span><b>Klasse ändern</b><small id="mehrKlasse"></small></span></button><button class="go" data-go="zweig" id="mehrZweig"><span><b>Zweig ändern</b><small id="mehrZweigName"></small></span></button><button class="go" data-go="handy" id="mehrHandy"><b>Zum Home-Bildschirm</b></button><button class="go" data-go="abo"><b>In meinen Kalender</b></button><button class="go" id="klassenLink"><b>Link für die Klasse kopieren</b></button><button class="go" data-go="fehler"><b>Fehler melden</b></button></div>
 <h3>Dein Konto</h3><div class="list"><div><span><b id="mehrKonto"></b><small id="mehrStand"></small></span></div><button class="go" data-go="admin" id="mehrAdmin"><b>Passwörter zurücksetzen</b></button><button class="go" data-go="passwort"><b>Passwort ändern</b></button><button class="go" id="abmelden"><b>Abmelden</b></button><button class="go" data-go="kontoweg"><b>Konto löschen</b></button></div>
 <h3>Über den Plan</h3><div class="list"><div><b>Stand vom Blockplan</b><small id="planStand"></small></div><div><b>Gültig bis</b><small id="planBis"></small></div></div><p class="note">Inoffizielles Projekt von Schülern. Im Zweifel gilt immer der Plan der Schule.</p><button class="pwZeigen" data-go="datenschutz">Datenschutzerklärung</button></div><nav class="tabs" aria-label="Menü"></nav></section>
 
@@ -126,6 +129,7 @@
 <h3>Schutz vor Passwort-Raten</h3><p>Beim Erstellen eines Kontos und bei falschen Passwörtern merkt sich der Server einen Prüfwert deiner IP-Adresse. Er gilt höchstens eine Stunde und wird beim nächsten solchen Vorgang danach gelöscht. Grundlage ist das berechtigte Interesse, die Konten zu schützen (Art. 6 Abs. 1 Buchst. f DSGVO).</p>
 <h3>Welche Firmen helfen dabei?</h3><p><b>Cloudflare, Inc. (USA)</b> betreibt Server und Datenbank. Die Datenbank liegt in der EU. Deine IP-Adresse wird dabei technisch verarbeitet, auch außerhalb der EU ist das möglich. Cloudflare arbeitet nach einem Vertrag zur Auftragsverarbeitung und nimmt am EU-U.S. Data Privacy Framework teil. <a href="https://www.cloudflare.com/privacypolicy/" target="_blank" rel="noopener noreferrer">Datenschutz bei Cloudflare</a></p>
 <p><b>GitHub (USA)</b> liefert die Seiten der App aus. GitHub speichert dabei die IP-Adresse aus Sicherheitsgründen. Grundlage ist das berechtigte Interesse, die App sicher bereitzustellen (Art. 6 Abs. 1 Buchst. f DSGVO). Deine Noten und Tests bekommt GitHub nicht. <a href="https://docs.github.com/de/site-policy/privacy-policies/github-general-privacy-statement" target="_blank" rel="noopener noreferrer">Datenschutz bei GitHub</a></p>
+<p>Den Stundenplan holt der Server von der öffentlichen WebUntis-Seite der Schule. WebUntis erfährt dabei nichts über dich.</p>
 <p>Wenn du den Plan in Apple, Google oder Outlook einträgst, gilt dort deren Datenschutz. Übertragen wird nur der Kalender deiner Klasse.</p>
 <h3>Was liegt auf deinem Gerät?</h3><p>Die App speichert deine Daten und deine Anmeldung auch auf deinem Gerät, damit sie ohne Internet läuft. Das ist für die App nötig (§ 25 Abs. 2 TDDDG). Beim Abmelden wird es gelöscht. Cookies setzt die App nicht.</p>
 <h3>Wie lange?</h3><p>Bis du dein Konto löschst. Das geht jederzeit unter Mehr. Sicherungen der Datenbank werden danach noch bis zu 7 Tage aufbewahrt und dann automatisch gelöscht.</p>
@@ -139,6 +143,6 @@
 <div id="toast" role="status"></div>
 </main>
 
-<dialog id="tag" aria-labelledby="tagTitel"><div class="sheet"><span class="tag" id="tagArt"></span><h2 id="tagTitel"></h2><p id="tagText"></p><ul id="tagTests"></ul><button class="btn abst" id="tagZu">Schließen</button><button class="btn b2" id="tagTest">Test eintragen</button><button class="btn b2" id="tagFehler">Stimmt nicht? Fehler melden</button></div></dialog>
+<dialog id="tag" aria-labelledby="tagTitel"><div class="sheet"><span class="tag" id="tagArt"></span><h2 id="tagTitel"></h2><p id="tagText"></p><ul class="stunden" id="tagStunden"></ul><p class="note" id="tagStundenText"></p><ul id="tagTests"></ul><button class="btn abst" id="tagZu">Schließen</button><button class="btn b2" id="tagTest">Test eintragen</button><button class="btn b2" id="tagFehler">Stimmt nicht? Fehler melden</button></div></dialog>
 </body>
 </html>

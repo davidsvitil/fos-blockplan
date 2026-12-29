@@ -9,7 +9,7 @@ import { otevri } from './databaze.mjs';
 const koren = path.resolve(fileURLToPath(new URL('../', import.meta.url))), port = Number(process.argv[2]) || 5318;
 const typy = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.webmanifest': 'application/manifest+json', '.ics': 'text/calendar; charset=utf-8', '.png': 'image/png', '.woff2': 'font/woff2' };
 
-const env = { DB: otevri() };
+const env = { DB: otevri(), UNTIS: process.env.FOS_UNTIS };
 async function api(req, res) {
   const casti = [];
   let velikost = 0;

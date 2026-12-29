@@ -16,6 +16,15 @@ CREATE TABLE IF NOT EXISTS sitzungen (
   konto INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS sitzungen_konto ON sitzungen (konto);
+-- Kopie veřejného rozvrhu z WebUntis, bez učitelů.
+CREATE TABLE IF NOT EXISTS stundenplan (
+  klasse TEXT NOT NULL,
+  montag TEXT NOT NULL,
+  stand INTEGER NOT NULL DEFAULT 0,     -- kdy se rozvrh naposled povedlo stáhnout
+  naechster INTEGER NOT NULL,           -- dřív se na Untis znovu neptat
+  tage TEXT NOT NULL DEFAULT '',
+  PRIMARY KEY (klasse, montag)
+);
 CREATE TABLE IF NOT EXISTS versuche (
   wer TEXT PRIMARY KEY,
   anzahl INTEGER NOT NULL,

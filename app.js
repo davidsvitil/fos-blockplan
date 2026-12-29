@@ -1,6 +1,7 @@
 import { FEHLER_MAIL } from './config.js';
-import { MONATE, TAGE, NAMEN, key, datum, plus, wochentag, istWochenende, kurz, lang, abstand, bauePlan } from './plan.js';
+import { MONATE, TAGE, NAMEN, zwei, key, datum, plus, wochentag, istWochenende, kurz, lang, abstand, bauePlan } from './plan.js';
 import { FPA, faecherFuer, waehltZweig, artenFuer, ergebnis, gesamt, note, runde, STUFEN } from './noten.js';
+import { montagVon, wochenFuer, naechsteStunden } from './stunden.js';
 import { api, ableiten, nameOk, zufallsPasswort, abgleich, gleich as gleicheDaten } from './konto.js';
 
 const $ = id => document.getElementById(id);
@@ -78,7 +79,7 @@ function waehleKlasse(k) {
 }
 
 /* ---------- Obrazovky a tlačítko Zpět ---------- */
-const ONBOARDING = ['konto', 'klasse', 'handy'];
+const ONBOARDING = ['konto', 'klasse', 'zweig', 'handy'];
 const ROUTEN = ['heute', 'kalender', 'tests', 'test', 'noten', 'fach', 'note', 'neuesfach', 'name', 'passwort', 'kontoweg', 'admin', 'datenschutz', 'mehr', 'abo', 'fertig', 'fehler', ...ONBOARDING];
 let jetzt = '', tiefe = 0, bearbeiten = false, linkKlasse = '', fehlerTag = '';
 let kalTag = '', testId = '', testTag = '';
@@ -99,11 +100,12 @@ function gehe(s, { ersetzen = false, edit = false } = {}) {
 
 function zurueck() {
   if (tiefe > 0) history.back();
-  else gehe(bearbeiten ? 'mehr' : jetzt === 'handy' ? 'klasse' : startseite(), { ersetzen: true });
+  else gehe(bearbeiten ? 'mehr' : ['handy', 'zweig'].includes(jetzt) ? 'klasse' : startseite(), { ersetzen: true });
 }
 
 // Bez přihlášení jde jen na přihlášení, bez třídy jen na výběr třídy.
-const startseite = () => !konto?.token ? 'konto' : konto.neuesPasswort ? 'passwort' : !mem.klasse ? 'klasse' : 'heute';
+const startseite = () => !konto?.token ? 'konto' : konto.neuesPasswort ? 'passwort' : !mem.klasse ? 'klasse' : ohneZweig() ? 'zweig' : 'heute';
+const ohneZweig = () => waehltZweig(mem.klasse) && !mem.zweig;
 
 function zeige({ s, edit }) {
   if (s === 'admin' && !konto?.admin) return gehe('mehr', { ersetzen: true });
@@ -114,7 +116,7 @@ function zeige({ s, edit }) {
   alle('section').forEach(e => { e.hidden = e.dataset.s !== s; });
   toast('');
   if (ONBOARDING.includes(s)) zeigeOnboarding(s);
-  if (s === 'heute') zeigeHeute();
+  if (s === 'heute') { zeigeHeute(); holeStunden(); }
   if (s === 'kalender' && vorher !== 'kalender') { zeigeKalender(false); zuMonat(kalTag || heute); }
   if (s === 'tests') zeigeTests();
   if (s === 'test') zeigeTest();
@@ -144,16 +146,17 @@ addEventListener('popstate', e => {
   let { s, edit } = e.state;
   tiefe = e.state.tiefe;
   const start = startseite();
-  if (start !== 'heute' && s !== start && s !== 'datenschutz') return gehe(start, { ersetzen: true });
+  if (start !== 'heute' && s !== start && s !== 'datenschutz' && !(start === 'zweig' && s === 'klasse')) return gehe(start, { ersetzen: true });
   if (start === 'heute' && (s === 'konto' || !imOnboarding && ONBOARDING.includes(s) && !edit)) return gehe('heute', { ersetzen: true });
   zeige({ s, edit });
 });
 
 /* ---------- Onboarding ---------- */
 let imOnboarding = false, installFrage = null;
+let nurZweig = false; // kdo už appku používá a chybí mu jen zaměření, nemusí znovu přes návod na plochu
 
 function zeigeOnboarding(s) {
-  const schritte = ['konto', !linkKlasse && 'klasse', !istApp && 'handy'].filter(Boolean);
+  const schritte = ['konto', !linkKlasse && 'klasse', waehltZweig(mem.klasse || linkKlasse) && 'zweig', !istApp && 'handy'].filter(Boolean);
   const i = schritte.indexOf(s);
   alle('.st').forEach(e => {
     e.hidden = bearbeiten || schritte.length < 2;
@@ -163,6 +166,7 @@ function zeigeOnboarding(s) {
   if (s === 'konto') zeigeKonto();
   $('klasseFrage').textContent = (mem.name && !bearbeiten ? mem.name + ', in' : 'In') + ' welche Klasse gehst du?';
   $('klassen').innerHTML = Object.entries(daten.klassen).map(([k, n]) => `<button class="go" data-klasse="${esc(k)}"><span><b>${esc(n)}</b><small>${esc(k)}</small></span></button>`).join('');
+  alle('#zweige button').forEach(b => { b.setAttribute('aria-pressed', bearbeiten && b.dataset.zweig === mem.zweig); });
   if (s === 'handy') zeigeSystem(istAndroid || (!istIOS && !!installFrage));
 }
 
@@ -176,10 +180,21 @@ function nameFertig() {
 function klasseFertig(k) {
   const edit = bearbeiten;
   waehleKlasse(k);
+  speichern();
+  if (waehltZweig(k)) return gehe('zweig', { edit });
+  auswahlFertig(edit);
+}
+
+function zweigFertig(z) {
+  mem.zweig = z;
+  auswahlFertig(bearbeiten);
+}
+
+function auswahlFertig(edit) {
   mem.fertig = true;
   speichern();
   if (edit) return gehe('heute');
-  if (istApp) return onboardingEnde();
+  if (istApp || nurZweig) return onboardingEnde();
   gehe('handy');
 }
 
@@ -268,6 +283,8 @@ function zeigeHeute() {
     return `<button class="${tage[k] || ''}${ist ? ' now' : ''}${testsAm(k).length ? ' mitTest' : ''}" ${ist ? 'aria-current="date"' : ''} ${tage[k] ? `data-tag="${k}"` : 'disabled'} aria-label="${TAGE[d.getDay()]} ${kurz(k)}, ${esc(tagName(k) + testLabel(k))}"><small>${ist ? 'Heute' : TAGE[d.getDay()].slice(0, 2)}</small>${d.getDate()}</button>`;
   }).join('')}</div>`).join('');
 
+  zeigeStunden();
+
   const bald = kommende().slice(0, 3);
   $('testTeil').hidden = !bald.length;
   $('heuteTests').innerHTML = bald.map(testZeile).join('');
@@ -336,17 +353,91 @@ function oeffneTag(k) {
   $('tagArt').textContent = t !== 'F' ? NAMEN[t] : daten.feiertage[k] ? 'Feiertag' : name ? 'Schulfrei' : NAMEN.F;
   $('tagTitel').textContent = `${TAGE[wochentag(k)]}, ${lang(k)}`;
   $('tagText').textContent = s.join(' ');
+  zeigeTagStunden();
   $('tagTests').innerHTML = testsAm(k).map(t => `<li><b>${esc(t.fach)}</b>${esc(artThema(t))}</li>`).join('');
   $('tagTests').hidden = !testsAm(k).length;
   $('tagTest').hidden = t !== 'S';
   $('tagFehler').dataset.fuer = k;
   $('tag').showModal();
+  holeStunden();
 }
 $('tagZu').onclick = () => $('tag').close();
 $('tag').onclick = e => { if (e.target === $('tag')) $('tag').close(); };
 $('tagFehler').onclick = e => { fehlerTag = e.currentTarget.dataset.fuer; gehe('fehler'); };
 
 $('tagTest').onclick = () => neuerTest(kalTag);
+
+/* ---------- Rozvrh hodin z WebUntis ---------- */
+// { klasse, wochen: { pondělí: { um: čas stažení z Untis, tage: { den: hodiny } } } }, kopie zůstává v telefonu i offline.
+let stunden = hole(SPEICHER + '-stunden');
+const stundenVersuch = {}, stundenFehler = {};
+const FRISCH = 5 * 60e3;
+const woche = k => stunden?.klasse === mem.klasse ? stunden.wochen?.[montagVon(k)] : undefined;
+// U F11SW jen hodiny vlastního zaměření, u F11S a F11W odpadne podpora z druhého oboru.
+const meineGruppe = () => waehltZweig(mem.klasse) ? mem.zweig : { F11S: 'S', F11W: 'W' }[mem.klasse];
+const stundenAm = k => { const w = woche(k), g = meineGruppe(); return w && (w.tage?.[k] || []).filter(s => !g || !s.gruppe || s.gruppe === g); };
+const INFO = { entfall: 'Entfällt', pruefung: 'Prüfung', neu: 'Zusätzlich', verlegt: 'Verlegt', fach: 'Anderes Fach', raum: 'Anderer Raum', vertretung: 'Vertretung', anders: 'Geändert' };
+const uhrzeit = d => `${zwei(d.getHours())}:${zwei(d.getMinutes())}`;
+function jetztZeit() {
+  const test = istLokal && new URLSearchParams(location.search).get('zeit'); // jen při vývoji: &zeit=09:30
+  return /^\d\d:\d\d$/.test(test || '') ? test : uhrzeit(new Date());
+}
+
+// Souběžné hodiny mají čas jen u první z nich.
+const stundenListe = l => l.map((s, i) => `<li${INFO[s.info] ? ` class="${s.info === 'entfall' ? 'weg' : 'neu'}"` : ''}><time>${i && l[i - 1].von === s.von && l[i - 1].bis === s.bis ? '' : `<b>${esc(s.von)}</b>${esc(s.bis)}`}</time><span><b>${esc(s.fach)}</b>${s.raum ? `<small>${esc(s.raum)}</small>` : ''}</span>${INFO[s.info] ? `<em>${INFO[s.info]}</em>` : ''}</li>`).join('');
+const stundenText = k => stundenAm(k) ? 'Hier ist noch nichts eingetragen.' : stundenFehler[montagVon(k)] ? 'Der Stundenplan ist gerade nicht erreichbar.' : 'Stundenplan wird geladen';
+function stundenStand(k) {
+  const w = woche(k);
+  if (!w) return '';
+  const d = new Date(w.um);
+  return `WebUntis, ${key(d) === key(new Date()) ? '' : kurz(key(d)) + ', '}${uhrzeit(d)} Uhr`;
+}
+const setze = (id, html) => { if ($(id).innerHTML !== html) $(id).innerHTML = html; };
+
+function zeigeStunden() {
+  const k = naechsteStunden(plan, heute, jetztZeit(), stundenAm), l = k && stundenAm(k);
+  $('stundenTeil').hidden = !k;
+  if (!k) return;
+  $('stundenTitel').textContent = k === heute ? 'Stundenplan heute' : `Stundenplan ${k === plus(heute, 1) ? 'morgen' : `${TAGE[wochentag(k)]}, ${kurz(k)}`}`;
+  setze('stundenListe', stundenListe(l || []));
+  $('stundenListe').hidden = !l?.length;
+  $('stundenText').textContent = l?.length ? stundenStand(k) : stundenText(k);
+}
+
+function zeigeTagStunden() {
+  const k = kalTag, l = stundenAm(k), t = plan.tage[k];
+  setze('tagStunden', stundenListe(l || []));
+  $('tagStunden').hidden = !l?.length;
+  // Na praxi žádné hodiny nejsou, tam prázdný rozvrh nic neznamená.
+  $('tagStundenText').textContent = l?.length ? stundenStand(k) : t === 'S' ? stundenText(k) : '';
+}
+
+// Stáhne týdny, které jsou právě vidět a jsou starší než 5 minut.
+async function holeStunden() {
+  if (document.hidden || !plan || !konto?.token || startseite() !== 'heute') return;
+  const klasse = mem.klasse;
+  const offen = $('tag').open && 'SP'.includes(plan.tage[kalTag]) ? [montagVon(kalTag)] : [];
+  const wochen = [...new Set([...offen, ...(jetzt === 'heute' ? wochenFuer(plan, heute) : [])])];
+  await Promise.all(wochen.map(async mo => {
+    const id = klasse + mo, w = woche(mo);
+    if (w && Math.abs(Date.now() - w.um) < FRISCH || Date.now() - (stundenVersuch[id] || 0) < 30e3) return;
+    stundenVersuch[id] = Date.now();
+    try {
+      const r = await api('GET', `stundenplan/${klasse}/${mo}`, { token: konto.token });
+      if (klasse !== mem.klasse || !konto) return;
+      if (stunden?.klasse !== klasse) stunden = { klasse, wochen: {} };
+      stunden.wochen[mo] = { um: Date.now() - r.alter * 1000, tage: r.tage };
+      const alt = plus(heute, -14);
+      for (const m of Object.keys(stunden.wochen)) if (m < alt) delete stunden.wochen[m];
+      lege(SPEICHER + '-stunden', stunden);
+      delete stundenFehler[mo];
+    } catch { stundenFehler[mo] = true; } // zůstane poslední známý rozvrh i s časem
+  }));
+  if (!plan || !mem.klasse) return;
+  if (jetzt === 'heute') zeigeStunden();
+  if ($('tag').open) zeigeTagStunden();
+}
+setInterval(() => { if (jetzt === 'heute' && plan && !document.hidden) zeigeStunden(); holeStunden(); }, 15e3);
 
 /* ---------- Písemky ---------- */
 // Náhodná část je nutná: dvě zařízení můžou ukládat ve stejnou chvíli.
@@ -444,8 +535,6 @@ function zeigeNoten() {
     $('schnittBalken').innerHTML = balken(runde(g.schnitt));
     $('schnittText').textContent = g.anzahl === 1 ? 'aus einem Fach' : `aus ${g.anzahl} Fächern`;
   }
-  $('zweig').hidden = !waehltZweig(mem.klasse);
-  alle('#zweigWahl button').forEach(b => b.setAttribute('aria-pressed', b.dataset.zweig === mem.zweig));
   $('notenListe').innerHTML = faecher.map(f => {
     const e = ergebnis(f, mem.noten, hj);
     return `<button data-fach="${esc(f)}"><span><b>${esc(f)}</b>${e ? `${balken(e.punkte)}<small>${STUFEN[note(e.punkte)]}, Schnitt ${zahl(e.schnitt)}</small>` : ''}</span>${e ? `<small class="wann"><b class="pkt">${e.punkte}</b>Note ${note(e.punkte)}</small>` : ''}</button>`;
@@ -481,7 +570,6 @@ function zeigeNote() {
 
 $('notePunkte').innerHTML = Array.from({ length: 16 }, (_, i) => `<button aria-pressed="false">${i}</button>`).join('');
 $('notenHj').onclick = e => { const b = e.target.closest('button'); if (b) { mem.hj = Number(b.dataset.hj); speichern(); zeigeNoten(); } };
-$('zweigWahl').onclick = e => { const b = e.target.closest('button'); if (b) { mem.zweig = b.dataset.zweig; speichern(); zeigeNoten(); } };
 $('noteNeu').onclick = () => { noteId = ''; noteHj = aktHj() || 1; gehe('note'); };
 $('noteSpeichern').onclick = () => {
   const p = gewaehlt('notePunkte');
@@ -570,7 +658,7 @@ function uebernimm(neu) {
   sauberMem(mem);
   if (!Object.hasOwn(daten.klassen, mem.klasse || '')) { delete mem.klasse; delete mem.fertig; }
   if (mem.klasse && mem.klasse !== klasse) waehleKlasse(mem.klasse);
-  if (mem.klasse && jetzt === 'klasse' && !bearbeiten) return gehe('heute', { ersetzen: true });
+  if (mem.klasse && ['klasse', 'zweig'].includes(jetzt) && !bearbeiten) return gehe(startseite(), { ersetzen: true });
   if (mem.klasse && ['heute', 'tests', 'noten', 'fach', 'mehr'].includes(jetzt)) zeige({ s: jetzt, edit: false });
   if (mem.klasse && jetzt === 'kalender') { const y = $('kalBody').scrollTop; zeigeKalender($('jahr').getAttribute('aria-pressed') === 'true'); $('kalBody').scrollTop = y; }
 }
@@ -635,7 +723,8 @@ async function weiter(neu = false) {
   if (!konto?.token) return;
   if (!mem.name) { mem.name = konto.name; speichern(); }
   if (startseite() === 'klasse' && linkKlasse) { imOnboarding = true; return klasseFertig(linkKlasse); }
-  if (startseite() === 'klasse') imOnboarding = true;
+  if (startseite() !== 'heute') imOnboarding = true;
+  nurZweig = startseite() === 'zweig' && !!mem.fertig;
   gehe(startseite(), { ersetzen: true });
 }
 
@@ -670,6 +759,7 @@ $('pwForm').onsubmit = e => { e.preventDefault(); mitKnopf('pwOk', async () => {
 
 function vergiss() {
   konto = null; mem = {}; sauberMem(mem); lokalSpeichern(); lege(SPEICHER, null);
+  stunden = null; lege(SPEICHER + '-stunden', null);
   kontoNeu = false; imOnboarding = false; linkKlasse = ''; fachName = '';
   gehe('konto', { ersetzen: true });
 }
@@ -740,6 +830,8 @@ function zeigeMehr() {
   $('mehrStand').textContent = gesichert() ? '' : 'Noch nicht gespeichert';
   $('mehrAdmin').hidden = !konto.admin;
   $('mehrKlasse').textContent = `${daten.klassen[mem.klasse]}, ${mem.klasse}`;
+  $('mehrZweig').hidden = !waehltZweig(mem.klasse);
+  $('mehrZweigName').textContent = mem.zweig === 'W' ? 'Wirtschaft' : 'Sozial';
   $('mehrHandy').hidden = istApp;
   $('planStand').textContent = mitJahr(daten.stand);
   $('planBis').textContent = mitJahr(daten.letzterSchultag);
@@ -799,10 +891,11 @@ alle('.tabs').forEach(t => {
 });
 
 document.addEventListener('click', e => {
-  const b = e.target.closest('[data-go],[data-back],[data-klasse],[data-tag],[data-monat],[data-test],[data-fach],[data-note],[data-reset]');
+  const b = e.target.closest('[data-go],[data-back],[data-klasse],[data-zweig],[data-tag],[data-monat],[data-test],[data-fach],[data-note],[data-reset]');
   if (!b) return;
   const d = b.dataset;
   if (d.klasse) klasseFertig(d.klasse);
+  else if (d.zweig) zweigFertig(d.zweig);
   else if (d.tag) oeffneTag(d.tag);
   else if (d.test) { testId = d.test; gehe('test'); }
   else if (d.fach) { fachName = d.fach; gehe('fach'); }
@@ -826,6 +919,7 @@ function starte() {
   const alt = history.state, route = h.slice(1);
   tiefe = alt?.tiefe || 0;
   const start = startseite();
+  nurZweig = start === 'zweig' && !!mem.fertig;
   if (start !== 'heute') { imOnboarding = true; tiefe = 0; gehe(route === 'datenschutz' ? route : start, { ersetzen: true }); }
   else gehe(h.startsWith('/') && ROUTEN.includes(route) && !ONBOARDING.includes(route) ? route : 'heute', { ersetzen: true });
   synchronisiere();
@@ -846,7 +940,7 @@ async function lade() {
   starte();
 }
 $('nochmal').onclick = lade;
-addEventListener('online', () => { if (!daten) lade(); else synchronisiere(); });
+addEventListener('online', () => { if (!daten) lade(); else { synchronisiere(); for (const k in stundenVersuch) delete stundenVersuch[k]; holeStunden(); } });
 
 // Appka z plochy může běžet celé dny: po návratu zkontroluj datum a občas i nový plán.
 document.addEventListener('visibilitychange', async () => {
@@ -854,6 +948,7 @@ document.addEventListener('visibilitychange', async () => {
   synchronisiere();
   let neu = heute !== heutigerTag();
   heute = heutigerTag();
+  holeStunden();
   if (Date.now() - geladenUm > 30 * 60e3) try { neu = await holeDaten() || neu; } catch { /* zůstane poslední známý plán */ }
   if (!neu || !plan) return;
   if (!Object.hasOwn(daten.klassen, mem.klasse)) return location.reload();

@@ -2,7 +2,7 @@
 // Vždy zkusí nejdřív internet a uloženou kopii použije, jen když síť nejde nebo trvá moc dlouho.
 // Nový plán se proto dostane k lidem sám, nic se tu nemusí přečíslovávat.
 const CACHE = 'fos-blockplan-4';
-const DATEIEN = ['./', 'style.css', 'app.js', 'plan.js', 'noten.js', 'konto.js', 'config.js', 'data/blockplan.json', 'manifest.webmanifest',
+const DATEIEN = ['./', 'style.css', 'app.js', 'plan.js', 'noten.js', 'konto.js', 'stunden.js', 'config.js', 'data/blockplan.json', 'manifest.webmanifest',
   'pismo/figtree-latin.woff2', 'pismo/figtree-latin-ext.woff2', 'ikony/ikona-180.png', 'ikony/ikona-192.png'];
 const WARTEN = 3000;
 
