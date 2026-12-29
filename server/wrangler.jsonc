@@ -1,0 +1,16 @@
+// Nastavení serveru na Cloudflare. Nic tajného tu není.
+{
+  "name": "fos-blockplan-api",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  // Provozní záznamy vypnuté, ať se nikde nehromadí údaje o žácích.
+  "observability": { "enabled": false },
+  // Jen z téhle adresy smí appka v prohlížeči server používat.
+  "vars": { "HERKUNFT": "https://davidsvitil.github.io" },
+  "d1_databases": [
+    // databáze vznikla s --jurisdiction=eu, data leží v EU
+    { "binding": "DB", "database_name": "fos-blockplan", "database_id": "322a673b-c443-4ea9-b601-c971ed152c86" }
+  ]
+}

@@ -19,6 +19,12 @@ for (const t of Object.keys(data.klassen)) {
     const den = x => `${x.slice(0, 4)}-${x.slice(4, 6)}-${x.slice(6)}`;
     for (let k = den(a); k < den(b); k = plus(k, 1)) if (!istWochenende(k)) { over(!zIcs[k], `${t} ${k}: dvě události`); zIcs[k] = s; }
   }
+  // Odpočet volna: všechny odpočítané dny jsou volné a po nich přijde škola nebo praxe.
+  for (let k = data.ersterSchultag; k <= data.sommerferienBis; k = plus(k, 1)) {
+    const { anzahl, naechster } = p.freiAb(k);
+    for (let i = 0; i < anzahl; i++) over(istWochenende(plus(k, i)) || p.tage[plus(k, i)] === 'F', `${t} ${k}: odpočet počítá i den, kdy není volno`);
+    over(naechster ? 'SP'.includes(p.tage[naechster]) && naechster === plus(k, anzahl) : plus(k, anzahl) > data.sommerferienBis, `${t} ${k}: špatný první den po volnu`);
+  }
   for (const w of data.wochen) {
     over(/^[SPF-]{5}$/.test(w[t]), `${t} ${w.montag}: neplatný týden ${w[t]}`);
     [...w[t]].forEach((typ, i) => {

@@ -1,5 +1,7 @@
 import { FEHLER_MAIL } from './config.js';
-import { MONATE, TAGE, NAMEN, key, datum, plus, wochentag, istWochenende, kurz, lang, bauePlan } from './plan.js';
+import { MONATE, TAGE, NAMEN, key, datum, plus, wochentag, istWochenende, kurz, lang, abstand, bauePlan } from './plan.js';
+import { FPA, faecherFuer, waehltZweig, artenFuer, ergebnis, gesamt, note } from './noten.js';
+import { api, ableiten, nameOk, zufallsPasswort, abgleich, gleich as gleicheDaten } from './konto.js';
 
 const $ = id => document.getElementById(id);
 const alle = (q, r = document) => [...r.querySelectorAll(q)];
@@ -19,16 +21,36 @@ if (!istIOS) {
   document.head.append(l);
 }
 
-/* ---------- Paměť: jméno, třída, hotový onboarding ---------- */
+/* ---------- Paměť v telefonu. Stejná data má i účet na serveru. ---------- */
 const SPEICHER = 'fos-blockplan';
-let mem = {};
-try {
-  const m = JSON.parse(localStorage.getItem(SPEICHER));
-  if (m && typeof m === 'object') mem = m;
-} catch { /* bez úložiště jede appka dál, jen si nic nepamatuje */ }
-if (typeof mem.name !== 'string') mem.name = '';
-mem.name = mem.name.slice(0, 20);
-const speichern = () => { try { localStorage.setItem(SPEICHER, JSON.stringify(mem)); } catch { /* viz výš */ } };
+const hole = k => { try { const m = JSON.parse(localStorage.getItem(k)); return m && typeof m === 'object' ? m : null; } catch { return null; } };
+const lege = (k, v) => { try { if (v) localStorage.setItem(k, JSON.stringify(v)); else localStorage.removeItem(k); } catch { /* bez úložiště si appka nic nepamatuje, data drží účet */ } };
+let mem = hole(SPEICHER) || {};
+// Účet: { name, token, admin, version, basis }. basis = data při posledním spojení se serverem.
+let konto = hole(SPEICHER + '-konto');
+const lokalSpeichern = () => { lege(SPEICHER, mem); lege(SPEICHER + '-konto', konto); };
+const speichern = () => { lokalSpeichern(); clearTimeout(syncUhr); syncUhr = setTimeout(synchronisiere, 600); };
+
+// Písemky: [{ id, fach, datum, art, thema }]. Cokoli poškozeného se zahodí.
+const ARTEN = ['Schulaufgabe', 'Kurzarbeit', 'Test', 'Referat'];
+const sauber = liste => (Array.isArray(liste) ? liste : [])
+  .filter(t => t && typeof t.fach === 'string' && t.fach.trim() && /^\d{4}-\d\d-\d\d$/.test(t.datum))
+  .map(t => ({ id: String(t.id), fach: t.fach.slice(0, 30), datum: t.datum, art: ARTEN.includes(t.art) ? t.art : 'Test', thema: String(t.thema || '').slice(0, 80) }));
+
+// Známky: noten [{ id, fach, hj, punkte, art, thema }], faecher: předměty navíc a odebrané.
+function sauberMem(m) {
+  m.name = typeof m.name === 'string' ? m.name.slice(0, 20) : '';
+  m.tests = sauber(m.tests);
+  const text = l => (Array.isArray(l) ? l : []).filter(f => typeof f === 'string' && f.trim()).map(f => f.slice(0, 30));
+  m.noten = (Array.isArray(m.noten) ? m.noten : [])
+    .map(n => n?.fach === 'Praktikum (fpA)' ? { ...n, fach: FPA } : n) // starý název
+    .filter(n => n && typeof n.fach === 'string' && n.fach.trim() && [1, 2].includes(n.hj) && Number.isInteger(n.punkte) && n.punkte >= 0 && n.punkte <= 15 && artenFuer(n.fach).includes(n.art))
+    .map(n => ({ id: String(n.id), fach: n.fach.slice(0, 30), hj: n.hj, punkte: n.punkte, art: n.art, thema: String(n.thema || '').slice(0, 80) }));
+  m.faecher = { plus: text(m.faecher?.plus), weg: text(m.faecher?.weg) };
+  if (!['S', 'W'].includes(m.zweig)) delete m.zweig;
+  if (![0, 1, 2].includes(m.hj)) delete m.hj;
+}
+sauberMem(mem);
 
 /* ---------- Data ---------- */
 let daten, datenText = '', geladenUm = 0, plan, heute, monate = [];
@@ -56,13 +78,15 @@ function waehleKlasse(k) {
 }
 
 /* ---------- Obrazovky a tlačítko Zpět ---------- */
-const ONBOARDING = ['name', 'klasse', 'handy'];
-const ROUTEN = ['heute', 'kalender', 'mehr', 'abo', 'fertig', 'fehler', ...ONBOARDING];
+const ONBOARDING = ['konto', 'klasse', 'handy'];
+const ROUTEN = ['heute', 'kalender', 'tests', 'test', 'noten', 'fach', 'note', 'neuesfach', 'name', 'passwort', 'kontoweg', 'admin', 'mehr', 'abo', 'fertig', 'fehler', ...ONBOARDING];
 let jetzt = '', tiefe = 0, bearbeiten = false, linkKlasse = '', fehlerTag = '';
+let kalTag = '', testId = '', testTag = '';
+let fachName = '', noteId = '', noteHj = 1;
 
 function adresse(s) {
-  // Ikona na iPhonu má vlastní úložiště. Údaje si proto odnese v adrese za #, která se nikam neposílá.
-  if (s === 'handy' && istIOS && !istApp) return '#' + new URLSearchParams({ symbol: 1, klasse: mem.klasse, name: mem.name });
+  // Ikona na iPhonu má vlastní úložiště, žák se v ní přihlásí znovu. Jméno si odnese v adrese za #, která se nikam neposílá.
+  if (s === 'handy' && istIOS && !istApp) return '#' + new URLSearchParams({ symbol: 1, nutzer: konto?.name || '' });
   return '#/' + s;
 }
 
@@ -75,10 +99,15 @@ function gehe(s, { ersetzen = false, edit = false } = {}) {
 
 function zurueck() {
   if (tiefe > 0) history.back();
-  else gehe(bearbeiten ? 'mehr' : jetzt === 'handy' ? 'klasse' : jetzt === 'klasse' ? 'name' : 'heute', { ersetzen: true });
+  else gehe(bearbeiten ? 'mehr' : jetzt === 'handy' ? 'klasse' : 'heute', { ersetzen: true });
 }
 
+// Bez přihlášení jde jen na přihlášení, bez třídy jen na výběr třídy.
+const startseite = () => !konto?.token ? 'konto' : konto.neuesPasswort ? 'passwort' : !mem.klasse ? 'klasse' : 'heute';
+
 function zeige({ s, edit }) {
+  if (s === 'admin' && !konto?.admin) return gehe('mehr', { ersetzen: true });
+  if (['fach', 'note'].includes(s) && !meineFaecher().includes(fachName)) return gehe('noten', { ersetzen: true });
   const vorher = jetzt;
   jetzt = s; bearbeiten = edit;
   if ($('tag').open) $('tag').close();
@@ -86,7 +115,17 @@ function zeige({ s, edit }) {
   toast('');
   if (ONBOARDING.includes(s)) zeigeOnboarding(s);
   if (s === 'heute') zeigeHeute();
-  if (s === 'kalender' && vorher !== 'kalender') { zeigeKalender(false); zuMonat(heute); }
+  if (s === 'kalender' && vorher !== 'kalender') { zeigeKalender(false); zuMonat(kalTag || heute); }
+  if (s === 'tests') zeigeTests();
+  if (s === 'test') zeigeTest();
+  if (s === 'noten') zeigeNoten();
+  if (s === 'fach') zeigeFach();
+  if (s === 'note') zeigeNote();
+  if (s === 'neuesfach') { $('fachNeu').value = ''; meldung('fachNeu', ''); }
+  if (s === 'name') { $('name').value = mem.name; }
+  if (s === 'passwort') zeigePasswort();
+  if (s === 'kontoweg') { $('wegNutzer').value = konto.name; $('wegPw').value = ''; meldung('wegPw', ''); }
+  if (s === 'admin') zeigeAdmin();
   if (s === 'mehr') zeigeMehr();
   if (s === 'abo') zeigeAbo();
   if (s === 'fehler') zeigeFehler();
@@ -104,8 +143,9 @@ addEventListener('popstate', e => {
   if (!e.state) { if (daten) location.reload(); return; } // někdo ručně změnil adresu
   let { s, edit } = e.state;
   tiefe = e.state.tiefe;
-  if (!mem.fertig && !ONBOARDING.includes(s)) return gehe('name', { ersetzen: true });
-  if (mem.fertig && !imOnboarding && ONBOARDING.includes(s) && !edit) return gehe('heute', { ersetzen: true });
+  const start = startseite();
+  if (start !== 'heute' && s !== start) return gehe(start, { ersetzen: true });
+  if (start === 'heute' && (s === 'konto' || !imOnboarding && ONBOARDING.includes(s) && !edit)) return gehe('heute', { ersetzen: true });
   zeige({ s, edit });
 });
 
@@ -113,14 +153,14 @@ addEventListener('popstate', e => {
 let imOnboarding = false, installFrage = null;
 
 function zeigeOnboarding(s) {
-  const schritte = ['name', !linkKlasse && 'klasse', !istApp && 'handy'].filter(Boolean);
+  const schritte = ['konto', !linkKlasse && 'klasse', !istApp && 'handy'].filter(Boolean);
   const i = schritte.indexOf(s);
   alle('.st').forEach(e => {
     e.hidden = bearbeiten || schritte.length < 2;
     e.innerHTML = schritte.map((_, n) => `<i class="${n <= i ? 'd' : ''}"></i>`).join('');
   });
   alle('.nurEdit').forEach(e => { e.hidden = !bearbeiten; });
-  $('name').value = mem.name;
+  if (s === 'konto') zeigeKonto();
   $('klasseFrage').textContent = (mem.name && !bearbeiten ? mem.name + ', in' : 'In') + ' welche Klasse gehst du?';
   $('klassen').innerHTML = Object.entries(daten.klassen).map(([k, n]) => `<button class="go" data-klasse="${esc(k)}"><span><b>${esc(n)}</b><small>${esc(k)}</small></span></button>`).join('');
   if (s === 'handy') zeigeSystem(istAndroid || (!istIOS && !!installFrage));
@@ -128,17 +168,15 @@ function zeigeOnboarding(s) {
 
 function nameFertig() {
   $('name').blur();
+  mem.name = $('name').value.trim();
   speichern();
-  if (bearbeiten) return zurueck();
-  if (!linkKlasse) return gehe('klasse');
-  klasseFertig(linkKlasse);
+  zurueck();
 }
 
 function klasseFertig(k) {
   const edit = bearbeiten;
   waehleKlasse(k);
   mem.fertig = true;
-  delete mem.geloescht;
   speichern();
   if (edit) return gehe('heute');
   if (istApp) return onboardingEnde();
@@ -179,7 +217,6 @@ $('installieren').onclick = async () => {
 $('ios').onclick = () => zeigeSystem(false);
 $('android').onclick = () => zeigeSystem(true);
 $('ohneSymbol').onclick = handyFertig;
-$('name').oninput = () => { mem.name = $('name').value.trim(); speichern(); };
 $('name').onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) nameFertig(); };
 $('nameOk').onclick = nameFertig;
 
@@ -193,21 +230,27 @@ function zeigeHeute() {
   const ci = vorbei ? bloecke.length : blockIndex(arbeitstag);
   const jetztB = bloecke[ci], danach = bloecke[ci + 1];
 
-  let titel, text;
+  const frei = plan.freiAb(heute);
+  let titel, text, zahl = '';
   if (vorbei) {
     titel = 'Schuljahr vorbei';
     text = 'Der Plan für das neue Schuljahr ist noch nicht da.';
   } else if (vorher) {
     titel = 'Bald geht’s los';
     text = `Erster Schultag: ${TAGE[wochentag(start)]}, ${lang(start)}.`;
-  } else if (we) {
-    titel = 'Wochenende';
-    text = `Am Montag: ${blockName(jetztB)}.`;
+  } else if (frei.anzahl) {
+    titel = !we ? blockName(jetztB) : jetztB.t === 'F' && jetztB.n > 1 ? 'Ferien' : 'Wochenende';
+    const n = frei.naechster;
+    text = n ? `${n === plus(heute, 1) ? 'Morgen' : `Am ${TAGE[wochentag(n)]}, ${lang(n)},`} ${tage[n] === 'P' ? 'musst du ins Praktikum' : 'musst du in die Schule'}.`
+      : `Die Sommerferien gehen bis ${lang(daten.sommerferienBis)}.`;
   } else {
     titel = blockName(jetztB);
     text = jetztB.b === heute ? 'Nur noch heute.' : `Noch bis ${TAGE[wochentag(jetztB.b)]}, ${kurz(jetztB.b)}.`;
     if (danach) text += ` Ab ${kurz(danach.a)}: ${blockName(danach)}.`;
   }
+  if (frei.anzahl) zahl = frei.anzahl === 1 ? 'Nur noch heute frei' : `Noch ${frei.anzahl} Tage frei`;
+  $('heroZahl').textContent = zahl;
+  $('heroZahl').hidden = !zahl;
   $('hero').className = 'hero ' + (jetztB ? jetztB.t : 'F');
   $('gruss').textContent = mem.name ? `Hallo ${mem.name}!` : 'Hallo!';
   $('heuteDatum').textContent = `${TAGE[wt]}, ${lang(heute)}`;
@@ -222,8 +265,12 @@ function zeigeHeute() {
   $('wochenTeil').hidden = vorbei;
   $('wochen').innerHTML = [0, 7].map(o => `<div class="wk">${[0, 1, 2, 3, 4].map(i => {
     const k = plus(montag, o + i), d = datum(k), ist = k === heute;
-    return `<button class="${tage[k] || ''}${ist ? ' now' : ''}" ${ist ? 'aria-current="date"' : ''} ${tage[k] ? `data-tag="${k}"` : 'disabled'} aria-label="${TAGE[d.getDay()]} ${kurz(k)}, ${esc(tagName(k))}"><small>${TAGE[d.getDay()].slice(0, 2)}</small>${d.getDate()}</button>`;
+    return `<button class="${tage[k] || ''}${ist ? ' now' : ''}${testsAm(k).length ? ' mitTest' : ''}" ${ist ? 'aria-current="date"' : ''} ${tage[k] ? `data-tag="${k}"` : 'disabled'} aria-label="${TAGE[d.getDay()]} ${kurz(k)}, ${esc(tagName(k) + testLabel(k))}"><small>${TAGE[d.getDay()].slice(0, 2)}</small>${d.getDate()}</button>`;
   }).join('')}</div>`).join('');
+
+  const bald = kommende().slice(0, 3);
+  $('testTeil').hidden = !bald.length;
+  $('heuteTests').innerHTML = bald.map(testZeile).join('');
 
   const naechste = bloecke.slice(ci + 1, ci + 4);
   $('danachTeil').hidden = !naechste.length;
@@ -242,6 +289,7 @@ function zeigeStand() {
 function zeigeKalender(ganzesJahr) {
   const { tage, tagName } = plan;
   $('jahrTitel').textContent = 'Schuljahr ' + daten.schuljahr.replace(/^20/, '');
+  $('testKey').hidden = ganzesJahr || !mem.tests.length;
   $('monate').setAttribute('aria-pressed', !ganzesJahr);
   $('jahr').setAttribute('aria-pressed', ganzesJahr);
   const [y, m] = daten.ersterSchultag.split('-').map(Number);
@@ -253,8 +301,8 @@ function zeigeKalender(ganzesJahr) {
     if (ganzesJahr) return `<button class="yr" data-monat="${mo}" aria-label="${name} öffnen">${name.slice(0, 3)}<span>${ks.map(k => `<i class="${tage[k] || ''}${k === heute ? ' now' : ''}"></i>`).join('')}</span></button>`;
     return `<div data-mo="${mo}"><h3>${name} ${d.getFullYear()}</h3><div class="mo">${['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map(x => `<small>${x}</small>`).join('')}${ks.map((k, i) => {
       const t = tage[k], w = (wochentag(k) + 6) % 7;
-      const kl = [t || 'w', !i && w && 't' + (w + 1), (!w || !i || tage[plus(k, -1)] !== t) && 'a', (w === 6 || i === laenge - 1 || tage[plus(k, 1)] !== t) && 'z', k === heute && 'now'].filter(Boolean).join(' ');
-      return `<button class="${kl}" ${k === heute ? 'aria-current="date"' : ''} ${t ? `data-tag="${k}" aria-label="${kurz(k)}, ${esc(tagName(k))}"` : 'disabled'}>${i + 1}</button>`;
+      const kl = [t || 'w', !i && w && 't' + (w + 1), (!w || !i || tage[plus(k, -1)] !== t) && 'a', (w === 6 || i === laenge - 1 || tage[plus(k, 1)] !== t) && 'z', k === heute && 'now', t && testsAm(k).length && 'mitTest'].filter(Boolean).join(' ');
+      return `<button class="${kl}" ${k === heute ? 'aria-current="date"' : ''} ${t ? `data-tag="${k}" aria-label="${kurz(k)}, ${esc(tagName(k) + testLabel(k))}"` : 'disabled'}>${i + 1}</button>`;
     }).join('')}</div></div>`;
   }).join('');
   zeigeStand();
@@ -271,7 +319,8 @@ $('jahr').onclick = () => { zeigeKalender(true); $('kalBody').scrollTop = 0; };
 
 /* ---------- Detail dne ---------- */
 function oeffneTag(k) {
-  if (jetzt !== 'kalender') { gehe('kalender'); zuMonat(k); }
+  kalTag = k;
+  if (jetzt !== 'kalender') gehe('kalender');
   const { tage, bloecke, frei, blockIndex } = plan, t = tage[k], name = frei(k);
   const b = istWochenende(k) ? null : bloecke[blockIndex(k)];
   const s = [];
@@ -287,12 +336,379 @@ function oeffneTag(k) {
   $('tagArt').textContent = t !== 'F' ? NAMEN[t] : daten.feiertage[k] ? 'Feiertag' : name ? 'Schulfrei' : NAMEN.F;
   $('tagTitel').textContent = `${TAGE[wochentag(k)]}, ${lang(k)}`;
   $('tagText').textContent = s.join(' ');
+  $('tagTests').innerHTML = testsAm(k).map(t => `<li><b>${esc(t.fach)}</b>${esc(artThema(t))}</li>`).join('');
+  $('tagTests').hidden = !testsAm(k).length;
+  $('tagTest').hidden = t !== 'S';
   $('tagFehler').dataset.fuer = k;
   $('tag').showModal();
 }
 $('tagZu').onclick = () => $('tag').close();
 $('tag').onclick = e => { if (e.target === $('tag')) $('tag').close(); };
 $('tagFehler').onclick = e => { fehlerTag = e.currentTarget.dataset.fuer; gehe('fehler'); };
+
+$('tagTest').onclick = () => neuerTest(kalTag);
+
+/* ---------- Písemky ---------- */
+const testsAm = k => mem.tests.filter(t => t.datum === k);
+const testLabel = k => testsAm(k).map(t => `, ${t.art} ${t.fach}`).join('');
+const artThema = t => t.art + (t.thema ? ': ' + t.thema : '');
+const nachDatum = (a, b) => a.datum < b.datum ? -1 : a.datum > b.datum ? 1 : 0;
+const kommende = () => mem.tests.filter(t => t.datum >= heute).sort(nachDatum);
+const inTagen = k => { const n = abstand(heute, k); return n === 0 ? 'heute' : n === 1 ? 'morgen' : n > 1 ? `in ${n} Tagen` : ''; };
+const testZeile = t => `<button data-test="${esc(t.id)}"><span><b>${esc(t.fach)}</b><small>${esc(artThema(t))}</small></span><small class="wann">${TAGE[wochentag(t.datum)].slice(0, 2)}, ${kurz(t.datum)}${t.datum >= heute ? `<b>${inTagen(t.datum)}</b>` : ''}</small></button>`;
+
+function zeigeTests() {
+  const neu = kommende(), alt = mem.tests.filter(t => t.datum < heute).sort(nachDatum).reverse();
+  $('testsLeer').hidden = mem.tests.length > 0;
+  $('testsNeu').hidden = !neu.length;
+  $('testsNeu').innerHTML = neu.map(testZeile).join('');
+  $('testsVorbei').hidden = !alt.length;
+  $('testsAlt').innerHTML = alt.map(testZeile).join('');
+  $('testsNote').textContent = 'Deine Tests sind in deinem Konto gespeichert. Andere aus der Klasse sehen sie nicht.';
+}
+
+function neuerTest(tag = '') { testId = ''; testTag = tag; gehe('test'); }
+
+function zeigeTest() {
+  const t = mem.tests.find(x => x.id === testId);
+  $('testTitel').textContent = t ? 'Test ändern' : 'Test eintragen';
+  $('testFach').value = t ? t.fach : '';
+  $('testDatum').value = t ? t.datum : testTag;
+  $('testDatum').min = daten.ersterSchultag;
+  $('testDatum').max = daten.letzterSchultag;
+  $('testThema').value = t ? t.thema : '';
+  waehle('testArt', t ? ARTEN.indexOf(t.art) : 0);
+  $('testLoeschen').hidden = !t;
+  $('faecher').innerHTML = [...new Set(mem.tests.map(x => x.fach))].map(f => `<option value="${esc(f)}"></option>`).join('');
+  meldung('testFach', ''); meldung('testDatum', '');
+  testHinweis();
+}
+
+function meldung(id, text) {
+  $(id).setAttribute('aria-invalid', !!text);
+  $(id + 'Fehlt').textContent = text;
+}
+
+// Jen upozorní, uložit jde i tak: Referat nebo náhradní termín může být kdykoli.
+function testHinweis() {
+  const k = $('testDatum').value, t = plan.tage[k];
+  $('testHinweis').textContent = !k || t === 'S' ? '' : t === 'P' ? 'An dem Tag bist du im Praktikum. Stimmt das Datum?' : 'An dem Tag ist keine Schule. Stimmt das Datum?';
+}
+
+$('testNeu').onclick = () => neuerTest();
+$('testFach').oninput = () => meldung('testFach', '');
+$('testDatum').oninput = () => { meldung('testDatum', ''); testHinweis(); };
+$('testSpeichern').onclick = () => {
+  const fach = $('testFach').value.trim(), tag = $('testDatum').value;
+  meldung('testFach', fach ? '' : 'Schreib noch das Fach dazu.');
+  meldung('testDatum', tag ? '' : 'Wähl noch einen Tag aus.');
+  if (!fach || !tag) return $(fach ? 'testDatum' : 'testFach').focus();
+  const neu = { id: testId || Date.now().toString(36), fach, datum: tag, art: gewaehlt('testArt'), thema: $('testThema').value.trim() };
+  mem.tests = [...mem.tests.filter(t => t.id !== neu.id), neu];
+  speichern();
+  navigator.storage?.persist?.().catch(() => {}); // prohlížeč pak data sám nesmaže
+  zurueck();
+};
+$('testLoeschen').onclick = () => {
+  if (!confirm('Diesen Test löschen?')) return;
+  mem.tests = mem.tests.filter(t => t.id !== testId);
+  speichern();
+  zurueck();
+};
+
+/* ---------- Známky ---------- */
+const zahl = x => x.toLocaleString('de-DE', { maximumFractionDigits: 2 });
+const punkteText = p => p === 1 ? '1 Punkt' : p + ' Punkte';
+const gleich = (a, b) => a.toLowerCase() === b.toLowerCase();
+// Bez vlastní volby ukaž od března druhé pololetí. Je to jen předvolba, přepnout jde kdykoli.
+const aktHj = () => mem.hj ?? (Number(heute.slice(5, 7)) >= 3 && Number(heute.slice(5, 7)) <= 8 ? 2 : 1);
+
+// Předměty třídy bez odebraných, k tomu přidané a všechny, kde už je známka. Praxe je poslední.
+function meineFaecher() {
+  const { plus: dazu, weg } = mem.faecher;
+  const f = [...new Set([...faecherFuer(mem.klasse, mem.zweig).filter(x => !weg.includes(x)), ...dazu, ...mem.noten.map(n => n.fach)])];
+  return f.includes(FPA) ? [...f.filter(x => x !== FPA), FPA] : f;
+}
+
+function zeigeNoten() {
+  const hj = aktHj(), faecher = meineFaecher(), g = gesamt(faecher, mem.noten, hj);
+  alle('#notenHj button').forEach(b => b.setAttribute('aria-pressed', Number(b.dataset.hj) === hj));
+  $('notenLeer').hidden = !!g;
+  $('notenLeerTitel').textContent = hj ? 'Noch keine Noten in diesem Halbjahr' : 'Noch keine Noten';
+  $('notenSchnitt').hidden = !g;
+  if (g) {
+    $('schnittZahl').textContent = zahl(g.schnitt);
+    $('schnittText').textContent = g.anzahl === 1 ? 'aus einem Fach' : `aus ${g.anzahl} Fächern`;
+  }
+  $('zweig').hidden = !waehltZweig(mem.klasse);
+  alle('#zweigWahl button').forEach(b => b.setAttribute('aria-pressed', b.dataset.zweig === mem.zweig));
+  $('notenListe').innerHTML = faecher.map(f => {
+    const e = ergebnis(f, mem.noten, hj);
+    return `<button data-fach="${esc(f)}"><span><b>${esc(f)}</b><small>${e ? 'Schnitt ' + zahl(e.schnitt) : 'Noch keine Note'}</small></span>${e ? `<small class="wann"><b class="pkt">${e.punkte}</b>Note ${note(e.punkte)}</small>` : ''}</button>`;
+  }).join('');
+  $('notenNote').textContent = 'Der Gesamtschnitt kommt aus den gerundeten Punkten der Fächer. Die fpA zählt extra. Deine Noten sind in deinem Konto gespeichert, andere aus der Klasse sehen sie nicht. Im Zweifel gilt immer die Schule.';
+}
+
+function zeigeFach() {
+  $('fachTitel').textContent = fachName;
+  const jahr = ergebnis(fachName, mem.noten, 0);
+  const beide = [1, 2].every(h => ergebnis(fachName, mem.noten, h));
+  $('fachJahr').textContent = beide ? `Ganzes Jahr: ${punkteText(jahr.punkte)}, Note ${note(jahr.punkte)}` : '';
+  $('fachHj').innerHTML = [1, 2].map(h => {
+    const e = ergebnis(fachName, mem.noten, h), liste = mem.noten.filter(n => n.fach === fachName && n.hj === h);
+    return `<h3>${h}. Halbjahr</h3>${e ? `<p class="hjErg"><b>${punkteText(e.punkte)}</b> Note ${note(e.punkte)}, Schnitt ${zahl(e.schnitt)}</p><div class="list">${liste.map(n => `<button data-note="${esc(n.id)}"><span><b>${esc(n.art)}</b>${n.thema ? `<small>${esc(n.thema)}</small>` : ''}</span><b class="pkt" aria-label="${punkteText(n.punkte)}">${n.punkte}</b></button>`).join('')}</div>` : '<p class="note">Noch keine Note.</p>'}`;
+  }).join('');
+  $('fachRegel').textContent = fachName === FPA
+    ? 'fpA ist die fachpraktische Ausbildung. Der Betrieb zählt doppelt, Anleitung und Vertiefung zählen einfach. Ein Teil mit 0 Punkten macht alles zu 0.'
+    : 'Eine Schulaufgabe zählt so viel wie alle anderen Noten im Halbjahr zusammen.';
+}
+
+function zeigeNote() {
+  const n = mem.noten.find(x => x.id === noteId), arten = artenFuer(fachName);
+  $('noteTitel').textContent = n ? 'Note ändern' : 'Note eintragen';
+  $('noteFach').textContent = fachName;
+  $('noteArt').innerHTML = arten.map(a => `<button>${a}</button>`).join('');
+  waehle('notePunkte', n ? n.punkte : -1);
+  waehle('noteArt', n ? arten.indexOf(n.art) : 0);
+  waehle('noteHj', (n ? n.hj : noteHj) - 1);
+  $('noteThema').value = n ? n.thema : '';
+  $('noteLoeschen').hidden = !n;
+  $('notePunkteFehlt').textContent = '';
+}
+
+$('notePunkte').innerHTML = Array.from({ length: 16 }, (_, i) => `<button aria-pressed="false">${i}</button>`).join('');
+$('notenHj').onclick = e => { const b = e.target.closest('button'); if (b) { mem.hj = Number(b.dataset.hj); speichern(); zeigeNoten(); } };
+$('zweigWahl').onclick = e => { const b = e.target.closest('button'); if (b) { mem.zweig = b.dataset.zweig; speichern(); zeigeNoten(); } };
+$('noteNeu').onclick = () => { noteId = ''; noteHj = aktHj() || 1; gehe('note'); };
+$('noteSpeichern').onclick = () => {
+  const p = gewaehlt('notePunkte');
+  $('notePunkteFehlt').textContent = p ? '' : 'Wähl noch deine Punkte aus.';
+  if (!p) return $('notePunkte').firstElementChild.focus();
+  const neu = { id: noteId || Date.now().toString(36), fach: fachName, hj: gewaehlt('noteHj') === '2. Halbjahr' ? 2 : 1, punkte: Number(p), art: gewaehlt('noteArt'),
+    thema: $('noteThema').value.trim() };
+  mem.noten = noteId ? mem.noten.map(n => n.id === noteId ? neu : n) : [...mem.noten, neu];
+  speichern();
+  navigator.storage?.persist?.().catch(() => {});
+  zurueck();
+};
+$('noteLoeschen').onclick = () => {
+  if (!confirm('Diese Note löschen?')) return;
+  mem.noten = mem.noten.filter(n => n.id !== noteId);
+  // Předmět z jiné třídy by bez známky zmizel, proto zůstane mezi přidanými.
+  if (!meineFaecher().includes(fachName)) mem.faecher.plus.push(fachName);
+  speichern();
+  zurueck();
+};
+$('fachNeu').oninput = () => meldung('fachNeu', '');
+$('fachNeu').onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) $('fachSpeichern').click(); };
+$('fachSpeichern').onclick = () => {
+  const f = $('fachNeu').value.trim(), standard = faecherFuer(mem.klasse, mem.zweig).find(x => gleich(x, f));
+  const fehler = !f ? 'Schreib noch den Namen vom Fach dazu.' : meineFaecher().some(x => gleich(x, f)) ? 'Das Fach hast du schon.' : '';
+  meldung('fachNeu', fehler);
+  if (fehler) return $('fachNeu').focus();
+  mem.faecher.weg = mem.faecher.weg.filter(x => x !== standard);
+  if (!standard) mem.faecher.plus.push(f);
+  speichern();
+  zurueck();
+};
+$('fachWeg').onclick = () => {
+  const n = mem.noten.filter(x => x.fach === fachName).length;
+  if (!confirm(n ? `${fachName} mit ${n === 1 ? 'einer Note' : n + ' Noten'} löschen?` : `${fachName} aus der Liste entfernen?`)) return;
+  mem.noten = mem.noten.filter(x => x.fach !== fachName);
+  mem.faecher.plus = mem.faecher.plus.filter(x => x !== fachName);
+  if (faecherFuer(mem.klasse, mem.zweig).includes(fachName)) mem.faecher.weg.push(fachName);
+  speichern();
+  zurueck();
+};
+
+/* ---------- Účet: přihlášení a spojení se serverem ---------- */
+let syncUhr, syncLaeuft = false, syncNochmal = false, altesPasswort = '';
+const inhalt = () => { const { name, klasse, fertig, zweig, hj, tests, noten, faecher } = mem; return JSON.parse(JSON.stringify({ name, klasse, fertig, zweig, hj, tests, noten, faecher })); };
+const gesichert = () => !!konto?.basis && gleicheDaten(inhalt(), konto.basis);
+const FEHLER = {
+  offline: 'Das geht nur mit Internet. Versuch es gleich noch mal.', vergeben: 'Den Namen gibt es schon. Nimm einen anderen.', falsch: 'Name oder Passwort stimmt nicht.',
+  'zu-oft': 'Zu viele Versuche. Warte 15 Minuten.', gleich: 'Nimm ein anderes Passwort als bisher.', unbekannt: 'Dieses Konto gibt es nicht mehr.',
+};
+const fehlerText = e => FEHLER[e.message] || 'Das hat nicht geklappt. Versuch es gleich noch mal.';
+
+async function synchronisiere() {
+  if (!konto?.token || konto.neuesPasswort) return;
+  if (syncLaeuft) { syncNochmal = true; return; }
+  syncLaeuft = true;
+  const k = konto;
+  try {
+    const d = await api('GET', 'daten', { token: k.token });
+    if (konto !== k) return;
+    if (!k.basis || d.version !== k.version) uebernimm(abgleich(k.basis, inhalt(), d.daten));
+    Object.assign(k, { version: d.version, basis: d.daten, admin: d.admin });
+    const senden = inhalt();
+    if (!gleicheDaten(senden, k.basis)) {
+      const r = await api('PUT', 'daten', { token: k.token, body: { daten: senden, version: d.version } });
+      if (konto !== k) return;
+      Object.assign(k, { version: r.version, basis: senden });
+    }
+  } catch (e) {
+    if (konto !== k) return;
+    if (e.status === 401) { k.token = ''; lokalSpeichern(); gehe('konto', { ersetzen: true }); }
+    else if (e.message === 'neues-passwort') { k.neuesPasswort = true; gehe('passwort', { ersetzen: true }); }
+    else if (e.status === 409) syncNochmal = true;
+  } finally {
+    syncLaeuft = false;
+    if (konto) lokalSpeichern();
+    if (jetzt === 'mehr') zeigeMehr();
+    if (syncNochmal) { syncNochmal = false; clearTimeout(syncUhr); syncUhr = setTimeout(synchronisiere, 300); }
+  }
+}
+
+// Data z jiného zařízení. Rozepsaný formulář se nepřekresluje.
+function uebernimm(neu) {
+  const klasse = mem.klasse;
+  mem = neu;
+  sauberMem(mem);
+  if (!Object.hasOwn(daten.klassen, mem.klasse || '')) { delete mem.klasse; delete mem.fertig; }
+  if (mem.klasse && mem.klasse !== klasse) waehleKlasse(mem.klasse);
+  if (mem.klasse && jetzt === 'klasse' && !bearbeiten) return gehe('heute', { ersetzen: true });
+  if (mem.klasse && ['heute', 'tests', 'noten', 'fach', 'mehr'].includes(jetzt)) zeige({ s: jetzt, edit: false });
+  if (mem.klasse && jetzt === 'kalender') { const y = $('kalBody').scrollTop; zeigeKalender($('jahr').getAttribute('aria-pressed') === 'true'); $('kalBody').scrollTop = y; }
+}
+
+let kontoNeu = true;
+function zeigeKonto() {
+  if (konto?.name) { kontoNeu = false; $('kontoName').value ||= konto.name; }
+  $('kontoAbgelaufen').hidden = !konto;
+  zeigeKontoArt();
+}
+function zeigeKontoArt() {
+  $('artNeu').setAttribute('aria-pressed', kontoNeu);
+  $('artAlt').setAttribute('aria-pressed', !kontoNeu);
+  $('kontoPw').autocomplete = kontoNeu ? 'new-password' : 'current-password';
+  $('kontoNameTipp').hidden = $('kontoDaten').hidden = !kontoNeu;
+  $('kontoPwTipp').textContent = kontoNeu ? 'Mindestens 8 Zeichen. Nimm keins, das du woanders benutzt.' : `Passwort vergessen? Schreib an ${FEHLER_MAIL}, dann bekommst du ein neues.`;
+  $('kontoOk').textContent = kontoNeu ? 'Konto erstellen' : 'Anmelden';
+  meldung('kontoName', ''); meldung('kontoPw', '');
+}
+$('artNeu').onclick = () => { kontoNeu = true; zeigeKontoArt(); };
+$('artAlt').onclick = () => { kontoNeu = false; zeigeKontoArt(); };
+alle('.pwZeigen').forEach(b => { b.onclick = () => {
+  const zeigen = b.getAttribute('aria-pressed') !== 'true';
+  b.setAttribute('aria-pressed', zeigen);
+  alle('.pw', b.closest('section')).forEach(e => { e.type = zeigen ? 'text' : 'password'; });
+}; });
+
+// Tlačítko je po dobu práce vypnuté, aby se nic neodeslalo dvakrát.
+async function mitKnopf(id, aufgabe) {
+  if ($(id).disabled) return;
+  $(id).disabled = true;
+  try { await aufgabe(); } finally { $(id).disabled = false; }
+}
+const lang8 = p => p.length >= 8 ? '' : 'Das Passwort braucht mindestens 8 Zeichen.';
+
+$('kontoForm').onsubmit = e => { e.preventDefault(); mitKnopf('kontoOk', async () => {
+  const name = $('kontoName').value.trim(), pw = $('kontoPw').value;
+  const f1 = nameOk(name) ? '' : '3 bis 20 Zeichen, nur Buchstaben, Zahlen, Punkt und Striche.', f2 = kontoNeu ? lang8(pw) : pw ? '' : 'Schreib noch dein Passwort dazu.';
+  meldung('kontoName', f1); meldung('kontoPw', f2);
+  if (f1 || f2) return $(f1 ? 'kontoName' : 'kontoPw').focus();
+  let r;
+  try { r = await api('POST', kontoNeu ? 'registrieren' : 'anmelden', { body: { name, passwort: await ableiten(name, pw) } }); }
+  catch (x) { return meldung(x.message === 'vergeben' ? 'kontoName' : 'kontoPw', fehlerText(x)); }
+  // Na zařízení ještě můžou být data jiného účtu. Ta se nesmí smíchat.
+  const derselbe = konto && konto.name === r.name;
+  if (konto && !derselbe) { mem = {}; sauberMem(mem); }
+  konto = { name: r.name, token: r.token, admin: r.admin, neuesPasswort: r.neuesPasswort, version: derselbe ? konto.version : 0, basis: derselbe ? konto.basis : null };
+  altesPasswort = r.neuesPasswort ? pw : '';
+  $('kontoPw').value = $('kontoName').value = '';
+  navigator.storage?.persist?.().catch(() => {});
+  await weiter(kontoNeu);
+}); };
+
+async function weiter(neu = false) {
+  imOnboarding = neu;
+  lokalSpeichern();
+  if (!konto.neuesPasswort) await synchronisiere();
+  if (!konto?.token) return;
+  if (!mem.name) { mem.name = konto.name; speichern(); }
+  if (startseite() === 'klasse' && linkKlasse) { imOnboarding = true; return klasseFertig(linkKlasse); }
+  if (startseite() === 'klasse') imOnboarding = true;
+  gehe(startseite(), { ersetzen: true });
+}
+
+function zeigePasswort() {
+  const muss = !!konto.neuesPasswort;
+  $('pwZurueck').hidden = muss;
+  $('pwTitel').textContent = muss ? 'Wähl ein neues Passwort' : 'Passwort ändern';
+  $('pwAltTeil').hidden = muss && !!altesPasswort;
+  $('pwAlt').value = muss ? altesPasswort : ''; $('pwNeu').value = '';
+  $('pwNutzer').value = konto.name;
+  meldung('pwAlt', ''); meldung('pwNeu', '');
+}
+$('pwForm').onsubmit = e => { e.preventDefault(); mitKnopf('pwOk', async () => {
+  const alt = $('pwAlt').value, neu = $('pwNeu').value, f1 = alt ? '' : 'Schreib noch dein altes Passwort dazu.', f2 = lang8(neu);
+  meldung('pwAlt', f1); meldung('pwNeu', f2);
+  if (f1 || f2) return $(f1 ? 'pwAlt' : 'pwNeu').focus();
+  const muss = konto.neuesPasswort;
+  try {
+    const r = await api('POST', 'passwort', { token: konto.token, body: { alt: await ableiten(konto.name, alt), neu: await ableiten(konto.name, neu) } });
+    Object.assign(konto, { token: r.token, neuesPasswort: false });
+  } catch (x) {
+    if (x.status === 401) { konto.token = ''; lokalSpeichern(); return gehe('konto', { ersetzen: true }); }
+    if (x.message === 'falsch') { $('pwAltTeil').hidden = false; return meldung('pwAlt', 'Das alte Passwort stimmt nicht.'); }
+    return meldung('pwNeu', fehlerText(x));
+  }
+  altesPasswort = '';
+  $('pwAlt').value = $('pwNeu').value = '';
+  lokalSpeichern();
+  if (muss) await weiter(); else zurueck();
+  setTimeout(() => toast('Neues Passwort gespeichert'), 300);
+}); };
+
+function vergiss() {
+  konto = null; mem = {}; sauberMem(mem); lokalSpeichern(); lege(SPEICHER, null);
+  kontoNeu = false; imOnboarding = false; linkKlasse = ''; fachName = '';
+  gehe('konto', { ersetzen: true });
+}
+$('abmelden').onclick = () => mitKnopf('abmelden', async () => {
+  await synchronisiere();
+  if (!konto?.token) return;
+  if (!confirm(gesichert() ? 'Auf diesem Gerät abmelden? Dein Konto bleibt.' : 'Nicht alles ist gespeichert, weil das Internet fehlt. Trotzdem abmelden? Die letzten Änderungen sind dann weg.')) return;
+  api('POST', 'abmelden', { token: konto.token }).catch(() => {});
+  vergiss();
+});
+$('wegForm').onsubmit = e => { e.preventDefault(); mitKnopf('wegOk', async () => {
+  const pw = $('wegPw').value;
+  meldung('wegPw', pw ? '' : 'Schreib noch dein Passwort dazu.');
+  if (!pw) return $('wegPw').focus();
+  if (!confirm('Konto wirklich für immer löschen?')) return;
+  try { await api('POST', 'loeschen', { token: konto.token, body: { passwort: await ableiten(konto.name, pw) } }); }
+  catch (x) { return meldung('wegPw', x.message === 'falsch' ? 'Das Passwort stimmt nicht.' : fehlerText(x)); }
+  vergiss(); kontoNeu = true; zeigeKontoArt();
+}); };
+
+/* ---------- Admin: jen jména účtů a reset hesla ---------- */
+let konten = [];
+async function zeigeAdmin() {
+  $('adminNeu').hidden = true; $('adminListe').innerHTML = ''; $('adminSuche').value = '';
+  $('adminStatus').textContent = 'Wird geladen';
+  try { konten = (await api('GET', 'admin/konten', { token: konto.token })).konten; adminListe(); }
+  catch (x) { $('adminStatus').textContent = fehlerText(x); }
+}
+function adminListe() {
+  const q = $('adminSuche').value.trim().toLowerCase(), treffer = konten.filter(k => k.name.toLowerCase().includes(q));
+  $('adminStatus').textContent = konten.length ? `${treffer.length} von ${konten.length} Konten` : 'Noch keine Konten.';
+  $('adminListe').innerHTML = treffer.map(k => `<button data-reset="${esc(k.name)}"><b>${esc(k.name)}</b>${k.reset ? '<small>Zurückgesetzt</small>' : ''}</button>`).join('');
+}
+$('adminSuche').oninput = adminListe;
+async function setzeZurueck(name) {
+  if (!confirm(`Passwort von ${name} zurücksetzen? Das alte gilt dann nicht mehr.`)) return;
+  const pw = zufallsPasswort();
+  try { await api('POST', 'admin/reset', { token: konto.token, body: { name, passwort: await ableiten(name, pw) } }); }
+  catch (x) { return toast(fehlerText(x)); }
+  konten.find(k => k.name === name).reset = 1;
+  adminListe();
+  $('adminName').textContent = 'Neues Passwort für ' + name;
+  $('adminPw').textContent = pw;
+  $('adminNeu').hidden = false;
+  $('adminBody').scrollTop = 0;
+}
 
 /* ---------- Kalendář v mobilu ---------- */
 function zeigeAbo() {
@@ -313,22 +729,15 @@ alle('#aboApple,#aboGoogle,#aboOutlook').forEach(a => a.addEventListener('click'
 /* ---------- Mehr ---------- */
 function zeigeMehr() {
   $('mehrName').textContent = mem.name || 'Kein Name';
+  $('mehrKonto').textContent = konto.name;
+  $('mehrStand').textContent = gesichert() ? 'Alles gespeichert' : 'Noch nicht gespeichert, das passiert automatisch mit Internet';
+  $('mehrAdmin').hidden = !konto.admin;
   $('mehrKlasse').textContent = `${daten.klassen[mem.klasse]}, ${mem.klasse}`;
   $('mehrHandy').hidden = istApp;
   $('planStand').textContent = mitJahr(daten.stand);
   $('planBis').textContent = mitJahr(daten.letzterSchultag);
 }
 $('klassenLink').onclick = () => kopiere(new URL('#klasse=' + encodeURIComponent(mem.klasse), location.href.split(/[?#]/)[0]).href);
-$('loeschen').onclick = () => {
-  if (!confirm('Name und Klasse auf diesem Gerät löschen?')) return;
-  // Značka zabrání tomu, aby si ikona na iPhonu vzala smazané údaje znovu z adresy.
-  mem = { name: '', geloescht: true };
-  try { localStorage.removeItem(SPEICHER); } catch { /* nevadí */ }
-  if (istApp) speichern();
-  imOnboarding = true; linkKlasse = '';
-  gehe('name', { ersetzen: true });
-};
-
 /* ---------- Nahlásit chybu ---------- */
 const gewaehlt = id => $(id).querySelector('[aria-pressed=true]')?.textContent;
 const waehle = (id, i) => alle('button', $(id)).forEach((b, n) => b.setAttribute('aria-pressed', n === i));
@@ -372,6 +781,8 @@ async function kopiere(text) {
 const SYMBOLE = {
   heute: ['Heute', '<path d="M4 11 12 4l8 7v9H4z"/>'],
   kalender: ['Kalender', '<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M8 3v4M16 3v4"/>'],
+  tests: ['Tests', '<path d="m5 19 1-4L16.500 4.500l3 3L9 18zM14 7l3 3"/>'],
+  noten: ['Noten', '<path d="M5 20v-6M12 20V9M19 20V4"/>'],
   mehr: ['Mehr', '<path d="M5 7h14M5 12h14M5 17h14"/>'],
 };
 alle('.tabs').forEach(t => {
@@ -380,14 +791,18 @@ alle('.tabs').forEach(t => {
 });
 
 document.addEventListener('click', e => {
-  const b = e.target.closest('[data-go],[data-back],[data-klasse],[data-tag],[data-monat]');
+  const b = e.target.closest('[data-go],[data-back],[data-klasse],[data-tag],[data-monat],[data-test],[data-fach],[data-note],[data-reset]');
   if (!b) return;
   const d = b.dataset;
   if (d.klasse) klasseFertig(d.klasse);
   else if (d.tag) oeffneTag(d.tag);
+  else if (d.test) { testId = d.test; gehe('test'); }
+  else if (d.fach) { fachName = d.fach; gehe('fach'); }
+  else if (d.reset) setzeZurueck(d.reset);
+  else if (d.note) { noteId = d.note; gehe('note'); }
   else if (d.monat) { zeigeKalender(false); zuMonat(d.monat); }
   else if ('back' in d) zurueck();
-  else if (d.go !== jetzt) { fehlerTag = ''; gehe(d.go, { edit: ONBOARDING.includes(d.go) }); }
+  else if (d.go !== jetzt) { fehlerTag = ''; kalTag = ''; gehe(d.go, { edit: ONBOARDING.includes(d.go) }); }
 });
 
 /* ---------- Start ---------- */
@@ -396,19 +811,16 @@ function starte() {
   const k = p.get('klasse'), gueltig = Object.hasOwn(daten.klassen, k || '');
   if (!Object.hasOwn(daten.klassen, mem.klasse || '')) { delete mem.klasse; delete mem.fertig; }
 
-  if (!mem.fertig && gueltig) {
-    if (!p.has('symbol')) linkKlasse = k; // odkaz pro třídu
-    else if (istApp && !mem.geloescht) { // první otevření z ikony na iPhonu
-      mem = { name: (p.get('name') || '').slice(0, 20), klasse: k, fertig: true };
-      speichern();
-    }
-  }
+  if (!konto && p.get('nutzer')) { kontoNeu = false; $('kontoName').value = p.get('nutzer').slice(0, 20); }
+  if (!mem.klasse && gueltig && !p.has('symbol')) linkKlasse = k; // odkaz pro třídu
   heute = heutigerTag();
   if (mem.klasse) waehleKlasse(mem.klasse);
   const alt = history.state, route = h.slice(1);
   tiefe = alt?.tiefe || 0;
-  if (!mem.fertig) { imOnboarding = true; tiefe = 0; gehe('name', { ersetzen: true }); }
+  const start = startseite();
+  if (start !== 'heute') { imOnboarding = true; tiefe = 0; gehe(start, { ersetzen: true }); }
   else gehe(h.startsWith('/') && ROUTEN.includes(route) && !ONBOARDING.includes(route) ? route : 'heute', { ersetzen: true });
+  synchronisiere();
 }
 
 async function lade() {
@@ -426,11 +838,12 @@ async function lade() {
   starte();
 }
 $('nochmal').onclick = lade;
-addEventListener('online', () => { if (!daten) lade(); });
+addEventListener('online', () => { if (!daten) lade(); else synchronisiere(); });
 
 // Appka z plochy může běžet celé dny: po návratu zkontroluj datum a občas i nový plán.
 document.addEventListener('visibilitychange', async () => {
   if (document.hidden || !daten) return;
+  synchronisiere();
   let neu = heute !== heutigerTag();
   heute = heutigerTag();
   if (Date.now() - geladenUm > 30 * 60e3) try { neu = await holeDaten() || neu; } catch { /* zůstane poslední známý plán */ }
@@ -439,6 +852,8 @@ document.addEventListener('visibilitychange', async () => {
   waehleKlasse(mem.klasse);
   if (jetzt === 'heute') zeigeHeute();
   if (jetzt === 'mehr') zeigeMehr();
+  if (jetzt === 'tests') zeigeTests();
+  if (jetzt === 'noten') zeigeNoten();
   if (jetzt === 'kalender') { const y = $('kalBody').scrollTop; zeigeKalender($('jahr').getAttribute('aria-pressed') === 'true'); $('kalBody').scrollTop = y; }
   statusFarbe();
 });
