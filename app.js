@@ -1,6 +1,6 @@
 import { FEHLER_MAIL } from './config.js';
 import { MONATE, TAGE, NAMEN, key, datum, plus, wochentag, istWochenende, kurz, lang, abstand, bauePlan } from './plan.js';
-import { FPA, faecherFuer, waehltZweig, artenFuer, ergebnis, gesamt, note } from './noten.js';
+import { FPA, faecherFuer, waehltZweig, artenFuer, ergebnis, gesamt, note, runde, STUFEN } from './noten.js';
 import { api, ableiten, nameOk, zufallsPasswort, abgleich, gleich as gleicheDaten } from './konto.js';
 
 const $ = id => document.getElementById(id);
@@ -265,7 +265,7 @@ function zeigeHeute() {
   $('wochenTeil').hidden = vorbei;
   $('wochen').innerHTML = [0, 7].map(o => `<div class="wk">${[0, 1, 2, 3, 4].map(i => {
     const k = plus(montag, o + i), d = datum(k), ist = k === heute;
-    return `<button class="${tage[k] || ''}${ist ? ' now' : ''}${testsAm(k).length ? ' mitTest' : ''}" ${ist ? 'aria-current="date"' : ''} ${tage[k] ? `data-tag="${k}"` : 'disabled'} aria-label="${TAGE[d.getDay()]} ${kurz(k)}, ${esc(tagName(k) + testLabel(k))}"><small>${TAGE[d.getDay()].slice(0, 2)}</small>${d.getDate()}</button>`;
+    return `<button class="${tage[k] || ''}${ist ? ' now' : ''}${testsAm(k).length ? ' mitTest' : ''}" ${ist ? 'aria-current="date"' : ''} ${tage[k] ? `data-tag="${k}"` : 'disabled'} aria-label="${TAGE[d.getDay()]} ${kurz(k)}, ${esc(tagName(k) + testLabel(k))}"><small>${ist ? 'Heute' : TAGE[d.getDay()].slice(0, 2)}</small>${d.getDate()}</button>`;
   }).join('')}</div>`).join('');
 
   const bald = kommende().slice(0, 3);
@@ -349,6 +349,8 @@ $('tagFehler').onclick = e => { fehlerTag = e.currentTarget.dataset.fuer; gehe('
 $('tagTest').onclick = () => neuerTest(kalTag);
 
 /* ---------- Písemky ---------- */
+// Náhodná část je nutná: dvě zařízení můžou ukládat ve stejnou chvíli.
+const neueId = () => Date.now().toString(36) + '-' + crypto.getRandomValues(new Uint32Array(1))[0].toString(36);
 const testsAm = k => mem.tests.filter(t => t.datum === k);
 const testLabel = k => testsAm(k).map(t => `, ${t.art} ${t.fach}`).join('');
 const artThema = t => t.art + (t.thema ? ': ' + t.thema : '');
@@ -364,7 +366,6 @@ function zeigeTests() {
   $('testsNeu').innerHTML = neu.map(testZeile).join('');
   $('testsVorbei').hidden = !alt.length;
   $('testsAlt').innerHTML = alt.map(testZeile).join('');
-  $('testsNote').textContent = 'Deine Tests sind in deinem Konto gespeichert. Andere aus der Klasse sehen sie nicht.';
 }
 
 function neuerTest(tag = '') { testId = ''; testTag = tag; gehe('test'); }
@@ -403,7 +404,7 @@ $('testSpeichern').onclick = () => {
   meldung('testFach', fach ? '' : 'Schreib noch das Fach dazu.');
   meldung('testDatum', tag ? '' : 'Wähl noch einen Tag aus.');
   if (!fach || !tag) return $(fach ? 'testDatum' : 'testFach').focus();
-  const neu = { id: testId || Date.now().toString(36), fach, datum: tag, art: gewaehlt('testArt'), thema: $('testThema').value.trim() };
+  const neu = { id: testId || neueId(), fach, datum: tag, art: gewaehlt('testArt'), thema: $('testThema').value.trim() };
   mem.tests = [...mem.tests.filter(t => t.id !== neu.id), neu];
   speichern();
   navigator.storage?.persist?.().catch(() => {}); // prohlížeč pak data sám nesmaže
@@ -419,6 +420,8 @@ $('testLoeschen').onclick = () => {
 /* ---------- Známky ---------- */
 const zahl = x => x.toLocaleString('de-DE', { maximumFractionDigits: 2 });
 const punkteText = p => p === 1 ? '1 Punkt' : p + ' Punkte';
+// Ukazatel 0 až 15 bodů, po třech dílcích na jednu známku. Barva i slovo podle školní stupnice.
+const balken = p => `<span class="balken n${note(p)}" role="img" aria-label="${p} von 15 Punkten, ${STUFEN[note(p)]}">${Array.from({ length: 15 }, (_, i) => `<i${i < p ? ' class="an"' : ''}></i>`).join('')}</span>`;
 const gleich = (a, b) => a.toLowerCase() === b.toLowerCase();
 // Bez vlastní volby ukaž od března druhé pololetí. Je to jen předvolba, přepnout jde kdykoli.
 const aktHj = () => mem.hj ?? (Number(heute.slice(5, 7)) >= 3 && Number(heute.slice(5, 7)) <= 8 ? 2 : 1);
@@ -435,18 +438,18 @@ function zeigeNoten() {
   alle('#notenHj button').forEach(b => b.setAttribute('aria-pressed', Number(b.dataset.hj) === hj));
   $('notenLeer').hidden = !!g;
   $('notenLeerTitel').textContent = hj ? 'Noch keine Noten in diesem Halbjahr' : 'Noch keine Noten';
-  $('notenSchnitt').hidden = !g;
+  $('notenSchnitt').hidden = $('schnittBalken').hidden = !g;
   if (g) {
     $('schnittZahl').textContent = zahl(g.schnitt);
+    $('schnittBalken').innerHTML = balken(runde(g.schnitt));
     $('schnittText').textContent = g.anzahl === 1 ? 'aus einem Fach' : `aus ${g.anzahl} Fächern`;
   }
   $('zweig').hidden = !waehltZweig(mem.klasse);
   alle('#zweigWahl button').forEach(b => b.setAttribute('aria-pressed', b.dataset.zweig === mem.zweig));
   $('notenListe').innerHTML = faecher.map(f => {
     const e = ergebnis(f, mem.noten, hj);
-    return `<button data-fach="${esc(f)}"><span><b>${esc(f)}</b><small>${e ? 'Schnitt ' + zahl(e.schnitt) : 'Noch keine Note'}</small></span>${e ? `<small class="wann"><b class="pkt">${e.punkte}</b>Note ${note(e.punkte)}</small>` : ''}</button>`;
+    return `<button data-fach="${esc(f)}"><span><b>${esc(f)}</b>${e ? `${balken(e.punkte)}<small>${STUFEN[note(e.punkte)]}, Schnitt ${zahl(e.schnitt)}</small>` : ''}</span>${e ? `<small class="wann"><b class="pkt">${e.punkte}</b>Note ${note(e.punkte)}</small>` : ''}</button>`;
   }).join('');
-  $('notenNote').textContent = 'Der Gesamtschnitt kommt aus den gerundeten Punkten der Fächer. Die fpA zählt extra. Deine Noten sind in deinem Konto gespeichert, andere aus der Klasse sehen sie nicht. Im Zweifel gilt immer die Schule.';
 }
 
 function zeigeFach() {
@@ -456,11 +459,11 @@ function zeigeFach() {
   $('fachJahr').textContent = beide ? `Ganzes Jahr: ${punkteText(jahr.punkte)}, Note ${note(jahr.punkte)}` : '';
   $('fachHj').innerHTML = [1, 2].map(h => {
     const e = ergebnis(fachName, mem.noten, h), liste = mem.noten.filter(n => n.fach === fachName && n.hj === h);
-    return `<h3>${h}. Halbjahr</h3>${e ? `<p class="hjErg"><b>${punkteText(e.punkte)}</b> Note ${note(e.punkte)}, Schnitt ${zahl(e.schnitt)}</p><div class="list">${liste.map(n => `<button data-note="${esc(n.id)}"><span><b>${esc(n.art)}</b>${n.thema ? `<small>${esc(n.thema)}</small>` : ''}</span><b class="pkt" aria-label="${punkteText(n.punkte)}">${n.punkte}</b></button>`).join('')}</div>` : '<p class="note">Noch keine Note.</p>'}`;
+    return `<h3>${h}. Halbjahr</h3>${e ? `<p class="hjErg"><b>${punkteText(e.punkte)}</b> Note ${note(e.punkte)}, ${STUFEN[note(e.punkte)]}, Schnitt ${zahl(e.schnitt)}</p>${balken(e.punkte)}<div class="skala" aria-hidden="true"><span>5</span><span>4</span><span>3</span><span>2</span><span>1</span></div><div class="list">${liste.map(n => `<button data-note="${esc(n.id)}"><span><b>${esc(n.art)}</b>${n.thema ? `<small>${esc(n.thema)}</small>` : ''}</span><b class="pkt" aria-label="${punkteText(n.punkte)}">${n.punkte}</b></button>`).join('')}</div>` : '<p class="note">Noch keine Note.</p>'}`;
   }).join('');
   $('fachRegel').textContent = fachName === FPA
-    ? 'fpA ist die fachpraktische Ausbildung. Der Betrieb zählt doppelt, Anleitung und Vertiefung zählen einfach. Ein Teil mit 0 Punkten macht alles zu 0.'
-    : 'Eine Schulaufgabe zählt so viel wie alle anderen Noten im Halbjahr zusammen.';
+    ? 'Betrieb zählt doppelt.'
+    : 'Eine Schulaufgabe zählt so viel wie alle anderen Noten zusammen.';
 }
 
 function zeigeNote() {
@@ -484,7 +487,7 @@ $('noteSpeichern').onclick = () => {
   const p = gewaehlt('notePunkte');
   $('notePunkteFehlt').textContent = p ? '' : 'Wähl noch deine Punkte aus.';
   if (!p) return $('notePunkte').firstElementChild.focus();
-  const neu = { id: noteId || Date.now().toString(36), fach: fachName, hj: gewaehlt('noteHj') === '2. Halbjahr' ? 2 : 1, punkte: Number(p), art: gewaehlt('noteArt'),
+  const neu = { id: noteId || neueId(), fach: fachName, hj: gewaehlt('noteHj') === '2. Halbjahr' ? 2 : 1, punkte: Number(p), art: gewaehlt('noteArt'),
     thema: $('noteThema').value.trim() };
   mem.noten = noteId ? mem.noten.map(n => n.id === noteId ? neu : n) : [...mem.noten, neu];
   speichern();
@@ -582,8 +585,8 @@ function zeigeKontoArt() {
   $('artNeu').setAttribute('aria-pressed', kontoNeu);
   $('artAlt').setAttribute('aria-pressed', !kontoNeu);
   $('kontoPw').autocomplete = kontoNeu ? 'new-password' : 'current-password';
-  $('kontoNameTipp').hidden = $('kontoDaten').hidden = !kontoNeu;
-  $('kontoPwTipp').textContent = kontoNeu ? 'Mindestens 8 Zeichen. Nimm keins, das du woanders benutzt.' : `Passwort vergessen? Schreib an ${FEHLER_MAIL}, dann bekommst du ein neues.`;
+  $('kontoDaten').hidden = !kontoNeu;
+  $('kontoPwTipp').textContent = kontoNeu ? 'Mindestens 8 Zeichen' : `Passwort vergessen? Schreib an ${FEHLER_MAIL}.`;
   $('kontoOk').textContent = kontoNeu ? 'Konto erstellen' : 'Anmelden';
   meldung('kontoName', ''); meldung('kontoPw', ''); meldung('kontoHaken', '');
 }
@@ -734,7 +737,7 @@ alle('#aboApple,#aboGoogle,#aboOutlook').forEach(a => a.addEventListener('click'
 function zeigeMehr() {
   $('mehrName').textContent = mem.name || 'Kein Name';
   $('mehrKonto').textContent = konto.name;
-  $('mehrStand').textContent = gesichert() ? 'Alles gespeichert' : 'Noch nicht gespeichert, das passiert automatisch mit Internet';
+  $('mehrStand').textContent = gesichert() ? '' : 'Noch nicht gespeichert';
   $('mehrAdmin').hidden = !konto.admin;
   $('mehrKlasse').textContent = `${daten.klassen[mem.klasse]}, ${mem.klasse}`;
   $('mehrHandy').hidden = istApp;
@@ -756,7 +759,6 @@ function zeigeFehler() {
     w = a < b ? -1 : a === b ? 0 : a === plus(b, 7) ? 1 : 2;
   }
   waehle('fehlerWann', w);
-  $('fehlerNote').textContent = `Es öffnet sich eine fertige E-Mail${fehlerTag ? ` zum ${lang(fehlerTag)}` : ''}. Du kannst sie vor dem Senden noch ändern.${FEHLER_MAIL ? '' : ' Den Empfänger trägst du selbst ein.'}`;
 }
 alle('.chips').forEach(c => c.addEventListener('click', e => {
   const b = e.target.closest('button');

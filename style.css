@@ -10,13 +10,14 @@
   color-scheme:light;
   --app:#f7f7f5;--card:#fff;--t:#1c1d20;--m:#5e6067;--line:#dfdfdb;
   --s:#ff6aa9;--p:#8ccbff;--f:#12b8a6;--auf-farbe:#1c1a17;
-  --knopf:#1c1a17;--auf-knopf:#fff;--schatten:#0006;--dim:#0007;--fehler:#b3202c;
+  --knopf:#1c1a17;--auf-knopf:#fff;--schatten:#0006;--dim:#0007;--fehler:#b3202c;--ruf:#c8102e;--ruf-grund:#fff;
+  --gut:#16834a;--mittel:#c08400;--knapp:#d9580f;--schlecht:#c62828;
   --schrift:Figtree,system-ui,sans-serif;
   --oben:max(20px,calc(env(safe-area-inset-top) + 12px));
   --unten:max(16px,env(safe-area-inset-bottom));
   --breite:480px;
 }
-@media(prefers-color-scheme:dark){:root{color-scheme:dark;--app:#1b1c1f;--card:#27292d;--t:#f1f1ef;--m:#a9acb4;--line:#3a3c42;--fehler:#ff9aa0}}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--app:#1b1c1f;--card:#27292d;--t:#f1f1ef;--m:#a9acb4;--line:#3a3c42;--fehler:#ff9aa0;--gut:#3ecf85;--mittel:#f2c043;--knapp:#ff9354;--schlecht:#ff6b6b}}
 
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
@@ -92,12 +93,15 @@ h3{font-size:18px;font-weight:700;margin:24px 0 10px}
 .wk{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}.wk+.wk{margin-top:5px}
 .wk button{height:58px;border-radius:9px;display:grid;place-content:center;justify-items:center;line-height:1.15;font-weight:700;font-size:18px}
 .wk button:disabled{color:var(--m);background:var(--line)}
-/* Písemka: tmavý čtvereček v rohu dne */
+/* Písemka: červený vykřičník v rohu dne */
 [data-tag]{position:relative}
-.mitTest::after{content:"";position:absolute;top:5px;right:5px;width:9px;height:9px;border-radius:3px;background:var(--knopf)}
-.key .testKey{background:var(--t)}
+.mitTest::after{content:"!";position:absolute;top:-5px;right:-4px;z-index:1}
+.mo .mitTest{padding:4px 6px 0 0}.mo .mitTest::after{top:-2px;right:0}
+.mitTest::after,.key .testKey{display:grid;place-content:center;width:17px;height:17px;border-radius:50%;background:var(--ruf-grund);color:var(--ruf);box-shadow:0 0 0 1.5px var(--ruf);font-size:14px;font-style:normal;font-weight:800;line-height:1}
 .wk small{font-size:13px;font-weight:600}
-.wk .now{box-shadow:0 0 0 2px var(--app),0 0 0 5px var(--t)}
+/* Dnešek: tmavé políčko v rámečku barvy dne */
+.now.S{--rand:var(--s)}.now.P{--rand:var(--p)}.now.F{--rand:var(--f)}
+.wk .now,.mo .now{background:var(--t);color:var(--app);font-weight:800;box-shadow:inset 0 0 0 4px var(--rand,var(--t))}
 
 /* Kalender */
 .seg{display:flex;padding:3px;border-radius:11px;background:var(--line);margin-top:12px}
@@ -113,7 +117,7 @@ h3{font-size:18px;font-weight:700;margin:24px 0 10px}
 .mo button:focus-visible{outline-offset:-3px;outline-color:currentColor}
 .mo .a{border-radius:9px 0 0 9px}.mo .z{border-radius:0 9px 9px 0}.mo .a.z{border-radius:9px}
 .mo .w{color:var(--m);font-weight:400}
-.mo .now{text-decoration:underline;text-decoration-thickness:3px;text-underline-offset:4px;font-weight:800}
+.mo .now,.mo .now.w{font-size:18px;font-weight:800;color:var(--app)}.mo .now.w{border-radius:9px}
 .mo .t2{grid-column-start:2}.mo .t3{grid-column-start:3}.mo .t4{grid-column-start:4}.mo .t5{grid-column-start:5}.mo .t6{grid-column-start:6}.mo .t7{grid-column-start:7}
 .yr{display:grid;grid-template-columns:40px minmax(0,1fr);align-items:center;width:100%;min-height:46px;font-weight:600}
 .yr span{display:flex;gap:1px}.yr i{flex:1;height:32px;background:var(--line)}
@@ -159,6 +163,12 @@ dialog::backdrop{background:none}
 .text a{font-weight:600;text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere}
 
 /* Noten */
+.balken{display:flex;gap:2px;margin:6px 0 4px;--stufe:var(--gut)}
+.balken i{flex:1;height:8px;border-radius:2px;background:var(--line)}.balken i:nth-child(3n):not(:last-child){margin-right:4px}
+.n3{--stufe:var(--mittel)}.n4{--stufe:var(--knapp)}.n5,.n6{--stufe:var(--schlecht)}
+.balken .an{background:var(--stufe)}
+#notenListe span:first-child{flex:1}#notenListe .wann{min-width:56px}
+.skala{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));margin-bottom:12px;font-size:13px;color:var(--m);text-align:center}
 .schnitt{display:flex;align-items:center;gap:16px;padding:10px 0 4px}
 .schnitt>b{flex:none;font-size:64px;font-weight:800;line-height:1;letter-spacing:-.035em;font-variant-numeric:tabular-nums}
 .schnitt p{color:var(--m)}.schnitt p b{display:block;color:var(--t);font-size:18px}

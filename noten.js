@@ -20,6 +20,8 @@ export const artenFuer = fach => fach === FPA ? ARTEN_FPA : ARTEN_FACH;
 const mittel = werte => werte.reduce((s, w) => s + w, 0) / werte.length;
 // Od n,50 nahoru, ale všechno pod 1,00 je 0 bodů. Malý přídavek vyrovná nepřesnost počítače u desetin.
 export const runde = x => x + 1e-9 < 1 ? 0 : Math.floor(x + 0.5 + 1e-9);
+// Slovní stupně podle § 19 odst. 1: 13–15, 10–12, 7–9, 4–6, 1–3, 0 bodů.
+export const STUFEN = ['', 'sehr gut', 'gut', 'befriedigend', 'ausreichend', 'mangelhaft', 'ungenügend'];
 export const note = punkte => punkte === 0 ? 6 : 6 - Math.ceil(punkte / 3);
 
 // Pololetí v jednom předmětu: { schnitt, punkte }, nebo null bez známek.
