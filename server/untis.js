@@ -9,8 +9,8 @@ export const GUELTIG = 300; // vteřiny, tedy 5 minut
 const NAMEN = {
   Paed: 'Pädagogik/Psychologie', Lerncoach: 'Lerncoaching',
   E11: 'Förderung Englisch', M11: 'Förderung Mathematik', D11: 'Förderung Deutsch', BWL11: 'Förderung BWL',
-  BWL: 'BWL', VWL: 'VWL', fpAn: 'fpA Anleitung', fpT: 'fpA Tätigkeit',
-  fpV_S: 'fpA Vertiefung Soziales', fpV_Mu: 'fpA Vertiefung Musik', fpV_W: 'fpA Vertiefung Wirtschaft', fpV_T: 'fpA Vertiefung Technik',
+  BWL: 'BWL', VWL: 'VWL', fpAn: 'fpA', fpT: 'fpA Tätigkeit',
+  fpV_S: 'fpA Vertiefung', fpV_Mu: 'fpA Vertiefung', fpV_W: 'fpA Vertiefung', fpV_T: 'fpA Vertiefung',
 };
 // F11SW má profilové předměty souběžně: jedna půlka třídy je Sozial, druhá Wirtschaft.
 const GRUPPE = { Paed: 'S', SuR: 'S', C: 'S', fpV_S: 'S', fpV_Mu: 'S', BWL: 'W', VWL: 'W', RL: 'W', fpV_W: 'W', BWL11: 'W' };
